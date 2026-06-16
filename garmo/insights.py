@@ -1,0 +1,73 @@
+"""Combine your metrics + goals + retrieved trainer knowledge into a coaching answer."""
+import ollama
+
+from . import db, rag
+
+SYSTEM = (
+    "You are a knowledgeable, honest endurance/strength coach. "
+    "Ground your advice in the athlete's actual metrics and stated goals, and lean on the "
+    "TRAINER KNOWLEDGE excerpts when relevant (cite them naturally, e.g. 'your uploaded material suggests...'). "
+    "If the data doesn't support a claim, say so. Be specific and concise."
+)
+
+
+def _avg(vals):
+    vals = [v for v in vals if v is not None]
+    return sum(vals) / len(vals) if vals else None
+
+
+def metrics_summary(conn, days=30):
+    rows = db.recent_daily(conn, days)
+    if not rows:
+        return "No Garmin metrics synced yet."
+    sleep_h = _avg([r["sleep_seconds"] for r in rows])
+    steps = _avg([r["steps"] for r in rows])
+    total_steps = sum(r["steps"] or 0 for r in rows)
+    rhr = _avg([r["resting_hr"] for r in rows])
+    stress = _avg([r["stress_avg"] for r in rows])
+    latest_rhr = next((r["resting_hr"] for r in rows if r["resting_hr"] is not None), None)
+    oldest_rhr = next((r["resting_hr"] for r in reversed(rows) if r["resting_hr"] is not None), None)
+
+    lines = [f"Metrics over the last {len(rows)} days (most recent first):"]
+    if sleep_h is not None:
+        lines.append(f"- Avg sleep: {sleep_h / 3600:.1f} h/night")
+    if steps is not None:
+        lines.append(f"- Avg steps: {steps:,.0f}/day ({total_steps:,} total)")
+    if rhr is not None:
+        trend = ""
+        if latest_rhr is not None and oldest_rhr is not None:
+            d = latest_rhr - oldest_rhr
+            trend = f", trend {d:+d} bpm (latest {latest_rhr})"
+        lines.append(f"- Avg resting HR: {rhr:.0f} bpm{trend}")
+    if stress is not None:
+        lines.append(f"- Avg stress: {stress:.0f}/100")
+
+    acts = db.recent_activities(conn, 10)
+    if acts:
+        lines.append("Recent activities:")
+        for a in acts:
+            dist = f"{a['distance_m'] / 1000:.1f} km" if a["distance_m"] else "—"
+            dur = f"{a['duration_s'] / 60:.0f} min" if a["duration_s"] else "—"
+            hr = f", avg HR {a['avg_hr']}" if a["avg_hr"] else ""
+            lines.append(f"- {a['date']} {a['type'] or 'activity'}: {dist}, {dur}{hr}")
+    return "\n".join(lines)
+
+
+def answer(conn, question, model=None, k=5):
+    """Yield streamed answer text. Uses metrics + goals + retrieved trainer passages."""
+    passages = rag.retrieve(conn, question, k)
+    knowledge = "\n\n".join(f"[{i + 1}] {p}" for i, p in enumerate(passages)) or "(none uploaded)"
+    goals = db.get_goals(conn).strip() or "(no goals set)"
+    content = (
+        f"GOALS:\n{goals}\n\n"
+        f"{metrics_summary(conn)}\n\n"
+        f"TRAINER KNOWLEDGE:\n{knowledge}\n\n"
+        f"QUESTION: {question}"
+    )
+    stream = ollama.chat(
+        model=model or db.CHAT_MODEL,
+        messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": content}],
+        stream=True,
+    )
+    for part in stream:
+        yield part["message"]["content"]

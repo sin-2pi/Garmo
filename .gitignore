@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# Secrets & local data
+.streamlit/secrets.toml
+.env
+garmo.db
+*.db
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/

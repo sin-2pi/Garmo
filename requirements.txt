@@ -1,0 +1,6 @@
+garminconnect>=0.3.6
+ollama
+sqlite-vec
+pypdf
+streamlit
+pandas
