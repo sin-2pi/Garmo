@@ -18,8 +18,37 @@ def extract_text(path):
 
 
 def chunk(text, size=CHUNK_SIZE, overlap=CHUNK_OVERLAP):
-    step = size - overlap
-    return [text[i : i + size] for i in range(0, len(text), step) if text[i : i + size].strip()]
+    """Pack whole sentences into chunks (~size chars), carrying a few trailing
+    sentences between them as overlap so context isn't lost at boundaries. Chunks
+    start and end on sentence boundaries (a lone sentence longer than `size` is
+    hard-split). Each chunk is <= size + overlap chars.
+
+    # ponytail: regex sentence split; swap in a real segmenter only if retrieval quality demands.
+    """
+    sents = []
+    for s in re.split(r"(?<=[.!?])\s+", text):
+        while len(s) > size:  # lone over-long sentence: hard-split it
+            sents.append(s[:size])
+            s = s[size:]
+        if s.strip():
+            sents.append(s.strip())
+
+    chunks, cur, n = [], [], 0
+    for s in sents:
+        if cur and n + len(s) + 1 > size:
+            chunks.append(" ".join(cur))
+            keep, k = [], 0
+            for t in reversed(cur):  # carry trailing whole sentences as overlap
+                if k + len(t) + 1 > overlap:
+                    break
+                keep.insert(0, t)
+                k += len(t) + 1
+            cur, n = keep, k
+        cur.append(s)
+        n += len(s) + 1
+    if cur:
+        chunks.append(" ".join(cur))
+    return chunks
 
 
 def embed(text, prefix):

@@ -3,7 +3,7 @@ import json
 import os
 import tempfile
 
-from garmo import db, insights
+from garmo import db, insights, rag
 
 
 def _vec(*nonzero):
@@ -49,7 +49,20 @@ def test_metrics_summary():
     assert "running: 5.0 km" in s, s
 
 
+def test_chunk():
+    """Sentence-aware chunker: clean boundaries, bounded size, full coverage."""
+    sents = [f"Sentence number {i} about training and recovery." for i in range(40)]
+    text = " ".join(sents)
+    cs = rag.chunk(text, size=120, overlap=30)
+    assert len(cs) > 1, "expected multiple chunks"
+    assert all(len(c) <= 120 + 30 + 1 for c in cs), [len(c) for c in cs]
+    assert all(c.rstrip().endswith((".", "!", "?")) for c in cs), cs  # no mid-sentence cuts
+    joined = " ".join(cs)
+    assert all(s in joined for s in sents), "every sentence must survive chunking"
+
+
 if __name__ == "__main__":
     test_knn_roundtrip()
     test_metrics_summary()
+    test_chunk()
     print("OK")

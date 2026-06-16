@@ -1,7 +1,12 @@
 """Pull Garmin Connect data into the local SQLite store."""
 import json
 import os
+import shutil
 from datetime import date, timedelta
+
+# Force garth's telemetry off before it loads, regardless of ambient env. It's
+# off by default (gated on this var), but we guarantee it — garmo never phones home.
+os.environ["GARTH_TELEMETRY_ENABLED"] = "false"
 
 from garminconnect import Garmin
 
@@ -22,6 +27,15 @@ def resume(tokenstore=TOKENSTORE):
         return g
     except Exception:
         return None
+
+
+def sign_out(tokenstore=TOKENSTORE):
+    """Delete the cached OAuth token so the account is fully logged out locally.
+
+    The token is bearer access to your Garmin account until it expires; this wipes
+    it on demand. Next sync will ask for email/password again.
+    """
+    shutil.rmtree(tokenstore, ignore_errors=True)
 
 
 def start_login(email, password, tokenstore=TOKENSTORE):

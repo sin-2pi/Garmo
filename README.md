@@ -31,16 +31,22 @@ all running locally on [Ollama](https://ollama.com).
 ## Use
 
 - **Sidebar → Garmin sync**: enter your Garmin Connect email/password and
-  click *Sync*. The OAuth token is cached (`~/.garminconnect`), so you won't
-  re-enter the password each time. To skip the form, put credentials in
-  `.streamlit/secrets.toml` as `garmin_email` / `garmin_password` (gitignored).
+  click *Sync*. Your password goes only to Garmin's official login and is never
+  written to disk — only the OAuth token is cached (`~/.garminconnect`, `0600`),
+  so you won't re-enter the password each time. *Sign out* wipes that cached
+  token. To skip the form, put credentials in `.streamlit/secrets.toml` as
+  `garmin_email` / `garmin_password` (gitignored) — but that stores your password
+  in plaintext, so the form + token cache is the safer default.
 - **Sidebar → Goals**: write your goals; they're injected into every answer.
 - **Sidebar → Trainer knowledge**: upload coaching PDFs to embed into the
   knowledge base.
 - **Insights tab**: ask things like *"Am I training enough to hit my goal?"*
 - **Metrics tab**: charts of steps / sleep / resting HR.
 
-Everything is stored in a single `garmo.db` SQLite file.
+Everything is stored in a single `garmo.db` SQLite file. The app stays fully
+local: Streamlit telemetry is disabled and it binds to `127.0.0.1` only (see
+`.streamlit/config.toml`), and `garmo` forces `GARTH_TELEMETRY_ENABLED=false`
+so the Garmin library never phones home (it's off by default anyway).
 
 ## Test
 

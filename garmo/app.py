@@ -33,6 +33,11 @@ conn = get_conn()
 with st.sidebar:
     st.title("garmo")
     st.caption(f"chat: `{db.CHAT_MODEL}` · embed: `{db.EMBED_MODEL}`")
+    st.caption(
+        "🔒 Your password goes only to Garmin's official login and is never saved. "
+        "Your metrics and questions stay on this machine (local Ollama) — "
+        "nothing is sent to any cloud AI."
+    )
 
     st.subheader("Garmin sync")
     email = st.text_input("Email", value=secret("garmin_email"))
@@ -68,6 +73,11 @@ with st.sidebar:
                     _run_sync(g)
                 except Exception as e:
                     st.error(f"MFA failed: {e}")
+
+    if st.button("Sign out (clear cached session)", width="stretch"):
+        garmin.sign_out()
+        st.session_state.pop("mfa_g", None)
+        st.success("Signed out — cached Garmin session cleared.")
 
     st.subheader("Goals")
     goals = st.text_area("Your training goals", value=db.get_goals(conn), height=120,
