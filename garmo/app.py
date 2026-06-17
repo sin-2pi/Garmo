@@ -21,7 +21,10 @@ st.set_page_config(page_title="garmo", page_icon="🏃", layout="wide",
 st.html(
     """
     <style>
-      header[data-testid="stHeader"], #MainMenu, footer {display: none;}
+      /* Hide only the Deploy button + main menu — NOT the whole toolbar, which also
+         contains the sidebar expand arrow. Keep the header bar (transparent). */
+      footer, [data-testid="stAppDeployButton"], [data-testid="stMainMenu"] {display: none;}
+      header[data-testid="stHeader"] {background: transparent;}
       .block-container {max-width: 920px; padding-top: 2.5rem; padding-bottom: 5rem;}
       .st-key-hero {text-align: center; padding: 3.5rem 0 1.5rem;}
       div[class*="st-key-chip-"] button {border-radius: 999px;}
