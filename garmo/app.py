@@ -44,15 +44,19 @@ st.html(
         align-items: center; text-align: center; min-height: calc(100vh - 12rem);
       }
       .st-key-tabchat-empty .st-key-composer {width: 100%; max-width: 720px;}
-      /* Active state: history scrolls in its own box; the composer sticks to the tab
-         bottom. sticky (not fixed) scopes it to the tab subtree, so it can never paint
-         on the Metrics tab (Streamlit display:none's the inactive tab body). */
-      .st-key-chat-scroll {max-height: calc(100vh - 14rem); overflow-y: auto; overflow-anchor: auto;}
-      .st-key-tabchat-active .st-key-composer {
-        position: sticky; bottom: 0; z-index: 5;
-        background: #FFFFFF; padding-top: 0.5rem;  /* ponytail: literal token — Streamlit 1.58
-          exposes no theme CSS var; matches config.toml backgroundColor (swap if going dark). */
+      /* Active state: the scroll box has a FIXED height and scrolls its own overflow, so
+         streamed tokens fill it internally instead of pushing the page down. The composer
+         then sits in normal flow directly below that constant-height box — it lands at the
+         bottom the instant the chat opens and stays put while the response streams (no
+         sticky/fixed needed, so nothing can drift or leak onto Metrics). */
+      /* !important + flex:none: the box is a flex item whose emotion class sets height:auto
+         and flex-shrink:1, which would collapse it to content; we force a constant height so
+         it never grows and the composer below stays put. */
+      .st-key-chat-scroll {
+        height: calc(100vh - 13rem) !important; flex: none !important;
+        overflow-y: auto; overflow-anchor: auto;
       }
+      .st-key-tabchat-active .st-key-composer {padding-top: 0.5rem;}
       /* No avatars (chat apps show none). */
       [data-testid="stChatMessageAvatarUser"],
       [data-testid="stChatMessageAvatarAssistant"] {display: none;}
