@@ -2,5 +2,5 @@ garminconnect>=0.3.6
 ollama
 sqlite-vec
 pypdf
-streamlit
+streamlit>=1.50
 pandas
