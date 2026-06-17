@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assetts/garmo-readme-Photoroom.png" width="320" alt="garmo — a smartwatch running on a treadmill">
+  <img src="assetts/garmo-readme-Photoroom.png" width="640" alt="garmo — a smartwatch running on a treadmill">
 </p>
 
 <p align="center">
