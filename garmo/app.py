@@ -2,6 +2,7 @@
 import os
 import sys
 import tempfile
+from datetime import datetime, time
 
 # Make `garmo` importable when run as a script via `streamlit run garmo/app.py`.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -35,6 +36,11 @@ st.html(
       [data-testid="stSidebarUserContent"] > div:first-child,
       [data-testid="stSidebarUserContent"] [data-testid="stVerticalBlock"]:has(> div > .st-key-settings-btn) {flex: 1; display: flex; flex-direction: column;}
       [data-testid="stLayoutWrapper"]:has(> .st-key-settings-btn) {margin-top: auto;}
+      /* Settings dialog: cap height + scroll its body so it never runs past the viewport. */
+      [data-testid="stDialog"] [role="dialog"] {max-height: 85vh; overflow-y: auto;}
+      /* chat-app chat: history scrolls in its own box; st.chat_input stays pinned at the
+         bottom (Streamlit pins it natively). overflow-anchor keeps it from jumping up on rerun. */
+      .st-key-chat-scroll {max-height: calc(100vh - 16rem); overflow-y: auto; overflow-anchor: auto;}
     </style>
     """
 )
@@ -60,6 +66,24 @@ def secret(key):
         return st.secrets.get(key, "")
     except Exception:
         return ""
+
+
+def _maybe_auto_sync(conn):
+    """In-app daily resync. ponytail: only fires while a browser tab is open — for true
+    unattended sync add a cron:
+      */30 * * * * cd <repo> && .venv/bin/python -c "from garmo import db,garmin; \
+c=db.connect(); db.init_db(c); g=garmin.resume(); g and garmin.sync(c,g,2)"
+    The cheap setting/time checks gate the expensive resume() so an idle load costs nothing."""
+    if not db.sync_due(datetime.now(), db.get_setting(conn, "sync_time", ""),
+                       db.get_setting(conn, "last_sync", "")):
+        return
+    try:
+        g = garmin.resume()
+        if g:
+            garmin.sync(conn, g, 2)  # ponytail: 2 days catches today + yesterday
+            db.set_setting(conn, "last_sync", datetime.now().isoformat())
+    except Exception:
+        pass  # a Garmin hiccup must never break app load
 
 
 @st.cache_data(ttl=60)
@@ -130,91 +154,174 @@ def _close_settings():
 
 @st.dialog("Settings", width="large", on_dismiss=_close_settings)
 def settings_dialog(conn):
-    """Everything that isn't chat history. Logic moved verbatim from the old sidebar cards —
-    a @st.dialog runs in a fragment, so the multi-step Garmin MFA flow survives its reruns."""
+    """Everything that isn't chat history, split into tabs. A @st.dialog runs in a
+    fragment, so the multi-step Garmin MFA flow survives its reruns. ponytail: st.tabs
+    renders every tab body each run and the active tab is client-side, so the MFA
+    multi-step flow survives unchanged — no MFA logic edits needed."""
     st.caption(f"chat: `{db.CHAT_MODEL}` · embed: `{db.EMBED_MODEL}`")
-    models = chat_models()
-    default_i = models.index(db.CHAT_MODEL) if db.CHAT_MODEL in models else 0
-    st.session_state.model = st.selectbox("Model", models, index=default_i)
+    t_gen, t_sync, t_goals, t_know, t_sys = st.tabs(
+        ["General", "Sync", "Goals", "Knowledge", "System prompt"])
 
-    st.divider()
-    st.subheader("Garmin sync")
-    email = st.text_input("Email", value=secret("garmin_email"))
-    password = st.text_input("Password", type="password", value=secret("garmin_password"))
+    with t_gen:
+        models = chat_models()
+        default_i = models.index(db.CHAT_MODEL) if db.CHAT_MODEL in models else 0
+        st.session_state.model = st.selectbox("Model", models, index=default_i)
+        st.caption(
+            "🔒 Your password goes only to Garmin's official login and is never saved. "
+            "Your metrics and questions stay on this machine (local Ollama) — "
+            "nothing is sent to any cloud AI."
+        )
+
+    with t_sync:
+        _settings_sync(conn)
+
+    with t_goals:
+        _settings_goals(conn)
+
+    with t_know:
+        _settings_knowledge(conn)
+
+    with t_sys:
+        _settings_system_prompt(conn)
+
+
+def _settings_sync(conn):
+    """Garmin sync tab. When already signed in, hide the email/password form and offer
+    a one-click Resync; otherwise show the login form (+ MFA flow)."""
     days = st.number_input("Days to sync", 1, 365, 30)
 
     def _run_sync(g):
         n_days, n_acts = garmin.sync(conn, g, int(days))
+        db.set_setting(conn, "last_sync", datetime.now().isoformat())
         st.success(f"Synced {n_days} days, {n_acts} activities")
 
-    if st.button("Sync", width="stretch"):
-        with st.spinner("Syncing Garmin…"):
-            try:
-                g = garmin.resume()  # cached token: no login call, no 429 risk
-                if g is None:
+    # ponytail: cache the token-load per session; reset on sign-out / successful login.
+    if "garmin_in" not in st.session_state:
+        st.session_state.garmin_in = garmin.resume() is not None
+
+    if st.session_state.garmin_in:
+        st.success("Signed in to Garmin.")
+        if st.button("Resync", width="stretch"):
+            with st.spinner("Syncing Garmin…"):
+                try:
+                    _run_sync(garmin.resume())
+                except Exception as e:
+                    st.error(f"Sync failed: {e}")
+        if st.button("Sign out", width="stretch"):
+            garmin.sign_out()
+            st.session_state.garmin_in = False
+            st.session_state.pop("mfa_g", None)
+            st.rerun()
+    else:
+        email = st.text_input("Email", value=secret("garmin_email"))
+        password = st.text_input("Password", type="password", value=secret("garmin_password"))
+        if st.button("Sign in & sync", width="stretch"):
+            with st.spinner("Signing in to Garmin…"):
+                try:
                     g, needs_mfa = garmin.start_login(email or None, password or None)
                     if needs_mfa:
                         # MFA state lives on g — stash it, prompt for the code below.
                         st.session_state["mfa_g"] = g
                         st.rerun()
-                _run_sync(g)
-            except Exception as e:
-                st.error(f"Sync failed: {e}")
-
-    if "mfa_g" in st.session_state:
-        st.info("Garmin sent a one-time code to your email. Enter it to finish.")
-        code = st.text_input("MFA code")
-        if st.button("Verify code", width="stretch"):
-            with st.spinner("Verifying…"):
-                try:
-                    g = garmin.finish_mfa(st.session_state["mfa_g"], code.strip())
-                    del st.session_state["mfa_g"]
+                    st.session_state.garmin_in = True
                     _run_sync(g)
                 except Exception as e:
-                    st.error(f"MFA failed: {e}")
+                    st.error(f"Sign-in failed: {e}")
 
-    if st.button("Sign out", width="stretch"):
-        garmin.sign_out()
-        st.session_state.pop("mfa_g", None)
-        st.success("Signed out — cached Garmin session cleared.")
+        if "mfa_g" in st.session_state:
+            st.info("Garmin sent a one-time code to your email. Enter it to finish.")
+            code = st.text_input("MFA code")
+            if st.button("Verify code", width="stretch"):
+                with st.spinner("Verifying…"):
+                    try:
+                        g = garmin.finish_mfa(st.session_state["mfa_g"], code.strip())
+                        del st.session_state["mfa_g"]
+                        st.session_state.garmin_in = True
+                        _run_sync(g)
+                    except Exception as e:
+                        st.error(f"MFA failed: {e}")
 
     st.divider()
-    st.subheader("Goals")
-    goals = st.text_area("Your training goals", value=db.get_goals(conn), height=120,
-                         placeholder="e.g. Run a sub-20 5k by fall; sleep 8h consistently")
+    # Auto-resync: store HH:MM (empty = off). The actual catch-up runs at app load — see
+    # _maybe_auto_sync at module top.
+    enabled = bool(db.get_setting(conn, "sync_time", ""))
+    on = st.checkbox("Auto-resync daily", value=enabled)
+    if on:
+        cur = db.get_setting(conn, "sync_time", "07:00") or "07:00"
+        t = st.time_input("at", value=time.fromisoformat(cur))
+        if st.button("Save schedule", width="stretch"):
+            db.set_setting(conn, "sync_time", t.strftime("%H:%M"))
+            st.success(f"Will resync daily at {t.strftime('%H:%M')} (while the app is open).")
+    elif enabled and st.button("Turn off auto-resync", width="stretch"):
+        db.set_setting(conn, "sync_time", "")
+        st.success("Auto-resync off.")
+
+
+def _settings_goals(conn):
+    g = db.get_goals(conn)
+    unit = st.radio("Units", ["lb", "kg"], horizontal=True,
+                    index=0 if db.get_setting(conn, "unit", "lb") == "lb" else 1)
+    fivek = st.text_input("5k goal time (mm:ss)", value=g.get("fivek", ""),
+                          placeholder="e.g. 22:30")
+    # ponytail: numbers are stored unit-agnostic; the unit setting just labels them.
+    squat = st.number_input(f"Squat goal ({unit})", value=int(g.get("squat") or 0), step=5)
+    bench = st.number_input(f"Bench goal ({unit})", value=int(g.get("bench") or 0), step=5)
+    dead = st.number_input(f"Deadlift goal ({unit})", value=int(g.get("deadlift") or 0), step=5)
+    other = st.text_area("Other goals", value=g.get("other", ""), height=100,
+                         placeholder="e.g. sleep 8h consistently; run 3x/week")
     if st.button("Save goals", width="stretch"):
-        db.set_goals(conn, goals)
+        db.set_setting(conn, "unit", unit)
+        db.set_goals(conn, {"fivek": fivek, "squat": squat, "bench": bench,
+                            "deadlift": dead, "other": other})
         st.success("Saved")
 
-    st.divider()
-    st.subheader("Trainer knowledge")
+
+def _settings_knowledge(conn):
     st.caption(f"{db.chunk_count(conn)} chunks stored")
     pdfs = st.file_uploader("Upload coaching PDFs/books", type=["pdf", "md", "txt"],
                             accept_multiple_files=True)
     if pdfs and st.button("Ingest", width="stretch"):
+        to_do, skipped = [], []
         for pdf in pdfs:
             if conn.execute("SELECT 1 FROM chunks WHERE source=? LIMIT 1", (pdf.name,)).fetchone():
-                st.info(f"Skipped {pdf.name} (already ingested)")
-                continue
-            tmp = os.path.join(tempfile.gettempdir(), pdf.name)
-            with open(tmp, "wb") as f:
-                f.write(pdf.getbuffer())
-            with st.spinner(f"Embedding {pdf.name}…"):
+                skipped.append(pdf.name)
+            else:
+                to_do.append(pdf)
+        for name in skipped:
+            st.info(f"Skipped {name} (already ingested)")
+        if to_do:
+            bar = st.progress(0.0, text="Starting…")
+            done_files = 0
+            for pdf in to_do:
+                tmp = os.path.join(tempfile.gettempdir(), pdf.name)
+                with open(tmp, "wb") as f:
+                    f.write(pdf.getbuffer())
                 try:
-                    added = rag.ingest(conn, tmp, source=pdf.name)
-                    st.success(f"Added {added} chunks from {pdf.name}")
+                    # ponytail: weight progress per file (chunk counts unknown until extract).
+                    rag.ingest(conn, tmp, source=pdf.name,
+                               on_progress=lambda d, t, name=pdf.name, df=done_files, n=len(to_do):
+                               bar.progress((df + d / t) / n, text=f"Embedding {name} — {d}/{t}"))
                 except Exception as e:
                     st.error(f"Ingest failed for {pdf.name}: {e}")
+                done_files += 1
+            bar.progress(1.0, text="Done")
+            st.success(f"Ingested {len(to_do)} file(s).")
 
-    st.divider()
-    st.caption(
-        "🔒 Your password goes only to Garmin's official login and is never saved. "
-        "Your metrics and questions stay on this machine (local Ollama) — "
-        "nothing is sent to any cloud AI."
-    )
+
+def _settings_system_prompt(conn):
+    cur = db.get_setting(conn, "system_prompt", "") or insights.DEFAULT_SYSTEM
+    txt = st.text_area("System prompt", value=cur, height=200)
+    c1, c2 = st.columns(2)
+    if c1.button("Save", width="stretch"):
+        db.set_setting(conn, "system_prompt", txt)
+        st.success("Saved")
+    if c2.button("Reset to default", width="stretch"):
+        db.set_setting(conn, "system_prompt", insights.DEFAULT_SYSTEM)
+        st.rerun()
 
 
 conn = get_conn()
+_maybe_auto_sync(conn)
 
 # chat-app-style sidebar: chat history IS the sidebar; everything else lives in the
 # Settings modal pinned at the bottom.
@@ -263,8 +370,15 @@ with tab_chat:
                     st.session_state.pending = chip
                     st.rerun()
     else:
-        for m in history:
-            st.chat_message(m["role"]).write(m["content"])
+        with st.container(key="chat-scroll"):
+            for m in history:
+                st.chat_message(m["role"]).write(m["content"])
+        # ponytail: 1-line JS to stick the scroll box to the newest message after a rerun —
+        # CSS alone can't force-scroll an existing container. window.parent: st.html iframes.
+        st.html(
+            "<script>const b=window.parent.document.querySelector('.st-key-chat-scroll');"
+            "if(b)b.scrollTop=b.scrollHeight;</script>"
+        )
     q = st.chat_input("Ask about your training…") or st.session_state.pop("pending", None)
     if q:
         _ask(conn, q)
