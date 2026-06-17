@@ -23,7 +23,9 @@ def test_knn_roundtrip():
     db.store_chunk(conn, "a.pdf", 1, "sleep drives recovery and adaptation", _vec((1, 1.0)))
     hits = db.knn(conn, _vec((0, 0.9)), k=2)
     assert hits, "expected KNN hits"
-    assert hits[0][0] == "interval training builds VO2max", hits
+    text, source, _dist = hits[0]  # knn returns (text, source, distance)
+    assert text == "interval training builds VO2max", hits
+    assert source == "a.pdf", hits
     assert db.chunk_count(conn) == 2
 
 
@@ -61,6 +63,14 @@ def test_chunk():
     assert all(s in joined for s in sents), "every sentence must survive chunking"
 
 
+def test_extract_text_markdown():
+    """Non-PDF files (md/txt) are read directly, whitespace-normalized."""
+    p = os.path.join(tempfile.mkdtemp(), "notes.md")
+    with open(p, "w") as f:
+        f.write("# Heading\n\nInterval   training\tbuilds VO2max.\n")
+    assert rag.extract_text(p) == "# Heading Interval training builds VO2max."
+
+
 def test_chat_history():
     """Conversations + messages roundtrip and delete cleanly."""
     path = os.path.join(tempfile.mkdtemp(), "chat.db")
@@ -81,5 +91,6 @@ if __name__ == "__main__":
     test_knn_roundtrip()
     test_metrics_summary()
     test_chunk()
+    test_extract_text_markdown()
     test_chat_history()
     print("OK")

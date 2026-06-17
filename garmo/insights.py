@@ -53,10 +53,16 @@ def metrics_summary(conn, days=30):
     return "\n".join(lines)
 
 
-def answer(conn, question, model=None, k=5):
-    """Yield streamed answer text. Uses metrics + goals + retrieved trainer passages."""
-    passages = rag.retrieve(conn, question, k)
-    knowledge = "\n\n".join(f"[{i + 1}] {p}" for i, p in enumerate(passages)) or "(none uploaded)"
+def answer(conn, question, model=None, k=5, passages=None):
+    """Yield streamed answer text. Uses metrics + goals + retrieved trainer passages.
+
+    passages: optional pre-retrieved [(text, source), ...] (so the caller can show
+    sources). If None, retrieve here. Accepts plain text strings too for back-compat.
+    """
+    if passages is None:
+        passages = rag.retrieve(conn, question, k)
+    texts = [p[0] if isinstance(p, (tuple, list)) else p for p in passages]
+    knowledge = "\n\n".join(f"[{i + 1}] {p}" for i, p in enumerate(texts)) or "(none uploaded)"
     goals = db.get_goals(conn).strip() or "(no goals set)"
     content = (
         f"GOALS:\n{goals}\n\n"

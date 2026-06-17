@@ -92,13 +92,29 @@ def _ask(conn, q):
         st.session_state.cid = db.new_conversation(conn, q)
     db.add_message(conn, st.session_state.cid, "user", q)
     st.chat_message("user").write(q)
+    passages = rag.retrieve(conn, q)  # retrieve here so we can show which docs matched
     with st.chat_message("assistant"):
         try:
-            text = st.write_stream(insights.answer(conn, q, model=st.session_state.get("model")))
+            text = st.write_stream(insights.answer(
+                conn, q, model=st.session_state.get("model"), passages=passages))
         except Exception as e:
             text = f"Error: {e}"
             st.error(text)
+        _sources(passages)
     db.add_message(conn, st.session_state.cid, "assistant", text)
+
+
+def _sources(passages):
+    """Show which uploaded docs an answer drew from. passages: [(text, source), ...]."""
+    if not passages:
+        return
+    with st.expander("Sources"):
+        seen = set()
+        for text, source in passages:
+            if source in seen:
+                continue
+            seen.add(source)
+            st.markdown(f"**{source}** — {text[:200].strip()}…")
 
 
 conn = get_conn()
@@ -184,7 +200,8 @@ with st.sidebar:
     with st.container(border=True):
         st.subheader("Trainer knowledge")
         st.caption(f"{db.chunk_count(conn)} chunks stored")
-        pdfs = st.file_uploader("Upload coaching PDFs/books", type="pdf", accept_multiple_files=True)
+        pdfs = st.file_uploader("Upload coaching PDFs/books", type=["pdf", "md", "txt"],
+                                accept_multiple_files=True)
         if pdfs and st.button("Ingest", width="stretch"):
             for pdf in pdfs:
                 if conn.execute("SELECT 1 FROM chunks WHERE source=? LIMIT 1", (pdf.name,)).fetchone():

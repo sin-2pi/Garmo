@@ -12,8 +12,12 @@ CHUNK_OVERLAP = 100
 
 
 def extract_text(path):
-    reader = PdfReader(path)
-    text = "\n".join(page.extract_text() or "" for page in reader.pages)
+    if path.lower().endswith(".pdf"):
+        reader = PdfReader(path)
+        text = "\n".join(page.extract_text() or "" for page in reader.pages)
+    else:  # .md / .txt and friends — just read it
+        with open(path, encoding="utf-8", errors="ignore") as f:
+            text = f.read()
     return re.sub(r"\s+", " ", text).strip()
 
 
@@ -58,7 +62,7 @@ def embed(text, prefix):
 
 
 def ingest(conn, path, source=None):
-    """Chunk + embed a PDF into the store. Returns number of chunks added."""
+    """Chunk + embed a PDF/Markdown/text file into the store. Returns chunks added."""
     source = source or os.path.basename(path)
     chunks = chunk(extract_text(path))
     for i, c in enumerate(chunks):
@@ -67,5 +71,5 @@ def ingest(conn, path, source=None):
 
 
 def retrieve(conn, query, k=5):
-    """Return the k most relevant trainer passages (text strings) for a query."""
-    return [text for text, _dist in db.knn(conn, embed(query, "search_query: "), k)]
+    """Return the k most relevant trainer passages as (text, source) for a query."""
+    return [(text, source) for text, source, _dist in db.knn(conn, embed(query, "search_query: "), k)]
