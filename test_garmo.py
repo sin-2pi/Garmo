@@ -61,8 +61,25 @@ def test_chunk():
     assert all(s in joined for s in sents), "every sentence must survive chunking"
 
 
+def test_chat_history():
+    """Conversations + messages roundtrip and delete cleanly."""
+    path = os.path.join(tempfile.mkdtemp(), "chat.db")
+    conn = db.connect(path)
+    db.init_db(conn)
+    cid = db.new_conversation(conn, "Am I overtraining?")
+    db.add_message(conn, cid, "user", "Am I overtraining?")
+    db.add_message(conn, cid, "assistant", "Your load looks sustainable.")
+    msgs = db.get_messages(conn, cid)
+    assert [m["role"] for m in msgs] == ["user", "assistant"], msgs
+    assert db.list_conversations(conn)[0]["title"] == "Am I overtraining?"
+    db.delete_conversation(conn, cid)
+    assert db.list_conversations(conn) == []
+    assert db.get_messages(conn, cid) == []  # children gone too
+
+
 if __name__ == "__main__":
     test_knn_roundtrip()
     test_metrics_summary()
     test_chunk()
+    test_chat_history()
     print("OK")
