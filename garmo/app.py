@@ -60,16 +60,28 @@ st.html(
       /* No avatars (chat apps show none). */
       [data-testid="stChatMessageAvatarUser"],
       [data-testid="stChatMessageAvatarAssistant"] {display: none;}
-      /* USER → right-aligned rounded bubble. Role isn't a DOM attr, so we match the
-         .st-key-msg-user-* wrapper each message is rendered inside. */
-      [class*="st-key-msg-user-"] [data-testid="stChatMessage"] {background: transparent; padding: 0; flex-direction: row-reverse;}
+      /* USER → blue iMessage-style bubble hard against the right edge, with a tail.
+         Role isn't a DOM attr, so we match the .st-key-msg-user-* wrapper. The row is
+         forced full-width (avatar hidden, no reserved slot) so the bubble reaches the edge. */
+      [class*="st-key-msg-user-"] [data-testid="stChatMessage"] {
+        background: transparent; padding: 0; gap: 0;
+        width: 100%; justify-content: flex-end;  /* pack the bubble against the right edge */
+      }
       [class*="st-key-msg-user-"] [data-testid="stChatMessageContent"] {
-        background: #F5F5F7; border-radius: 18px;  /* ponytail: literal token = config.toml
-          secondaryBackgroundColor; no theme CSS var in Streamlit 1.58. */
-        padding: 0.5rem 0.9rem; max-width: 75%;
-        /* The content is a flex item with emotion's flex-grow:1, so it fills the row;
-           flex:0 0 auto lets it shrink-wrap, then margin-left:auto pushes the bubble right. */
-        flex: 0 0 auto; margin-left: auto;
+        position: relative;  /* anchor for the ::after tail */
+        background: #0A84FF; color: #FFFFFF;  /* config.toml primaryColor = "from you" */
+        border-radius: 18px; padding: 0.5rem 0.9rem; max-width: 75%;
+        /* flex:0 0 auto shrink-wraps the (else-growing) content; margin-left:auto eats all
+           free space on the left so the bubble pins to the row's right edge (!important beats
+           emotion's own resolved left margin on this element). */
+        flex: 0 0 auto !important; margin-left: auto !important; margin-right: 0 !important;
+      }
+      [class*="st-key-msg-user-"] [data-testid="stChatMessageContent"] * {color: #FFFFFF;}
+      /* iMessage tail: a small triangle at the bubble's bottom-right corner. */
+      [class*="st-key-msg-user-"] [data-testid="stChatMessageContent"]::after {
+        content: ""; position: absolute; right: -5px; bottom: 4px;
+        border: 7px solid transparent; border-left-color: #0A84FF; border-bottom: 0;
+        transform: rotate(8deg);
       }
       /* ASSISTANT → left, full width, no bubble. */
       [class*="st-key-msg-assistant-"] [data-testid="stChatMessage"] {background: transparent; padding: 0;}
@@ -156,30 +168,15 @@ def _ask(conn, q):
     db.add_message(conn, st.session_state.cid, "user", q)
     with st.container(key="msg-user-live"):
         st.chat_message("user").write(q)
-    passages = rag.retrieve(conn, q)  # retrieve here so we can show which docs matched
     with st.container(key="msg-assistant-live"):
         with st.chat_message("assistant"):
             try:
                 text = st.write_stream(insights.answer(
-                    conn, q, model=st.session_state.get("model"), passages=passages))
+                    conn, q, model=st.session_state.get("model")))
             except Exception as e:
                 text = f"Error: {e}"
                 st.error(text)
-            _sources(passages)
     db.add_message(conn, st.session_state.cid, "assistant", text)
-
-
-def _sources(passages):
-    """Show which uploaded docs an answer drew from. passages: [(text, source), ...]."""
-    if not passages:
-        return
-    with st.expander("Sources"):
-        seen = set()
-        for text, source in passages:
-            if source in seen:
-                continue
-            seen.add(source)
-            st.markdown(f"**{source}** — {text[:200].strip()}…")
 
 
 def _close_settings():
