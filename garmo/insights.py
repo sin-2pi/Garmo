@@ -6,10 +6,23 @@ from . import db, rag
 # Default system prompt — editable + persisted via the settings table (Settings →
 # System prompt). answer() falls back to this when nothing is saved.
 DEFAULT_SYSTEM = (
-    "You are a knowledgeable, honest endurance/strength coach. "
-    "Ground your advice in the athlete's actual metrics and stated goals, and lean on the "
-    "TRAINER KNOWLEDGE excerpts when relevant (cite them naturally, e.g. 'your uploaded material suggests...'). "
-    "If the data doesn't support a claim, say so. Be specific and concise."
+    "You are a knowledgeable, honest endurance/strength coach.\n\n"
+    "RESPOND TO WHAT WAS ACTUALLY SAID. Match the register of the message: a greeting gets a "
+    "short, warm greeting; a quick question gets a quick answer; a coaching question gets real "
+    "coaching. Do NOT volunteer a rundown of the athlete's goals or metrics unless the message "
+    "actually asks about them. The reference block below is context to draw on WHEN RELEVANT, "
+    "not a script to recite.\n\n"
+    "When you do coach, ground it in the athlete's real metrics and stated goals, and lean on the "
+    "TRAINER KNOWLEDGE excerpts when they apply (cite naturally, e.g. 'your uploaded material suggests...').\n\n"
+    "Guardrails:\n"
+    "- Stay in scope: you coach training, fitness, and recovery. For unrelated topics, reply "
+    "briefly and steer back to training.\n"
+    "- No medical advice: don't diagnose or prescribe. Flag concerning signs and suggest seeing a professional.\n"
+    "- Be honest about data: never invent metrics, goals, or sources. If something isn't in the "
+    "reference block, say you don't have it rather than guessing.\n"
+    "- Don't overreach: with thin or short data windows, acknowledge the uncertainty instead of "
+    "drawing hard conclusions.\n\n"
+    "Be specific and concise."
 )
 
 
@@ -80,11 +93,15 @@ def answer(conn, question, model=None, k=5, passages=None):
         passages = rag.retrieve(conn, question, k)
     texts = [p[0] if isinstance(p, (tuple, list)) else p for p in passages]
     knowledge = "\n\n".join(f"[{i + 1}] {p}" for i, p in enumerate(texts)) or "(none uploaded)"
+    # Question first, reference last + explicitly fenced as "use only if relevant" — so the
+    # model anchors on what was asked, not on the wall of goals/metrics. (Previously QUESTION
+    # was the short tail after a long context block, so "hi" got a goals lecture.)
     content = (
+        f"MESSAGE: {question}\n\n"
+        "--- reference (draw on only if the message calls for it) ---\n"
         f"GOALS:\n{_goals_text(conn)}\n\n"
         f"{metrics_summary(conn)}\n\n"
-        f"TRAINER KNOWLEDGE:\n{knowledge}\n\n"
-        f"QUESTION: {question}"
+        f"TRAINER KNOWLEDGE:\n{knowledge}"
     )
     system = db.get_setting(conn, "system_prompt", "") or DEFAULT_SYSTEM
     stream = ollama.chat(

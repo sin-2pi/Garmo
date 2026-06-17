@@ -16,6 +16,7 @@ from garmo import db, garmin, insights, rag
 st.set_page_config(page_title="garmo", page_icon="🏃", layout="wide",
                    initial_sidebar_state="expanded")
 
+
 # One small, durable CSS block. Caps + centers content (the #1 "Apple" lever), hides
 # Streamlit's notebook chrome, and lays out the chat-app-style chat. Theming (font,
 # color, radius, borders) all lives in .streamlit/config.toml — not here.
@@ -26,22 +27,24 @@ st.markdown(  # unsafe_allow_html keeps <style>; st.html runs DOMPurify which st
          contains the sidebar expand arrow. Keep the header bar (transparent). */
       footer, [data-testid="stAppDeployButton"], [data-testid="stMainMenu"] {display: none;}
       header[data-testid="stHeader"] {background: transparent;}
-      .block-container {max-width: 920px; padding-top: 2.5rem; padding-bottom: 5rem;}
-      /* Keep the content centered on the VIEWPORT, not the main column: the column starts
-         at the sidebar's right edge, so its center jumps left when the sidebar collapses.
-         When the sidebar is open, shift the block left by half its width to re-center.
-         ponytail: 150px = half the default 300px sidebar; if the user drag-resizes the
-         sidebar this is approximate — fine for a single-user local app. */
-      [data-testid="stApp"]:has([data-testid="stSidebar"][aria-expanded="true"]) .block-container {
-        transform: translateX(-150px);
-      }
+      /* Center within the main column (margin:auto), not the viewport. Previously we
+         translateX(-150px) to viewport-center, but the column reflows the instant the
+         sidebar opens while the transform eased back → visible right-then-left bounce.
+         Letting the content stay column-centered just reflows once, smoothly. */
+      .block-container {max-width: 920px; padding-top: 2.5rem; padding-bottom: 5rem; margin: 0 auto;}
       /* chat-app-style sidebar: grow the content column so Settings pins to the bottom.
          The item list is nested wrappers; make each flex+grow so margin-top:auto reaches
          a tall container, then bottom-pin the Settings block via its layout wrapper. */
       [data-testid="stSidebarUserContent"] {display: flex; flex-direction: column; min-height: calc(100vh - 6rem);}
       [data-testid="stSidebarUserContent"] > div:first-child,
       [data-testid="stSidebarUserContent"] [data-testid="stVerticalBlock"]:has(> div > .st-key-settings-btn) {flex: 1; display: flex; flex-direction: column;}
-      [data-testid="stLayoutWrapper"]:has(> .st-key-settings-btn) {margin-top: auto;}
+      /* margin-top:auto pushes Settings to the bottom on first paint. But on delete the row
+         list shrinks → auto recomputes from a smaller content height → the button visibly
+         jumps up for a frame. position:sticky anchors its rendered position to the viewport
+         bottom so it stays put across the rerun. (verified live: swing 0 on delete) */
+      [data-testid="stLayoutWrapper"]:has(> .st-key-settings-btn) {
+        margin-top: auto; position: sticky; bottom: 0;
+      }
       /* Sidebar chat rows = flat, full-width, left-aligned tertiary buttons with a hover
          tint and rounded corners (chat-app recents). The wrapper is a keyed container per
          row (.st-key-row-<id>) holding the open button + the ✕ delete button. */
@@ -58,6 +61,12 @@ st.markdown(  # unsafe_allow_html keeps <style>; st.html runs DOMPurify which st
       .st-key-recents-label {margin: 0.75rem 0 0.15rem 0.25rem;}
       /* Settings dialog: cap height + scroll its body so it never runs past the viewport. */
       [data-testid="stDialog"] [role="dialog"] {max-height: 85vh; overflow-y: auto;}
+      /* Kill the open flash: Streamlit paints a light scrim (rgba(189,189,193,.25)) instantly
+         while the dialog surface fades in over 0.4s — so for a moment you see a light gray
+         overlay with no dark surface behind it. Use a dark dim and drop the surface fade so
+         the dark surface is there from frame one. (verified live via devtools, dark theme) */
+      [data-testid="stDialog"] {background: rgba(0,0,0,0.45) !important;}
+      [data-testid="stDialog"] [role="dialog"] {transition: none !important;}
 
       /* ── chat-app chat ─────────────────────────────────────────────────────
          Empty state: greeting + composer centered vertically in the tab. */
@@ -189,7 +198,9 @@ def embed_models():
 
 
 def _avg(vals):
-    vals = [v for v in vals if v is not None]
+    # pandas turns SQL NULLs into float('nan'), not None — and nan is truthy and
+    # poisons sum(). Drop both, and treat an all-empty column as None.
+    vals = [v for v in vals if v is not None and v == v]  # v==v is False for nan
     return sum(vals) / len(vals) if vals else None
 
 
@@ -442,7 +453,11 @@ _maybe_auto_sync(conn)
 # chat-app-style sidebar: chat history IS the sidebar; everything else lives in the
 # Settings modal pinned at the bottom.
 with st.sidebar:
-    st.title("garmo")
+    st.html(
+        f'<div style="display:flex;align-items:center;justify-content:center;gap:.4rem;font-size:1.75rem;'
+        f'font-weight:700;line-height:1.2;margin:0 0 .5rem">'
+        f'garmo</div>'
+    )
     if st.button("＋  New chat", width="stretch", type="tertiary"):
         st.session_state.cid = None
         st.rerun()

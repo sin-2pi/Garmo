@@ -1,3 +1,20 @@
+<p align="center">
+  <img src="assetts/garmo-readme.png" width="320" alt="garmo — a smartwatch running on a treadmill">
+</p>
+
+<p align="center">
+  <em>Your Garmin data + your coaching books, talking to each other. All local.</em>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Python-3.13-FF6A1A?style=flat-square&logo=python&logoColor=white" alt="Python 3.13">
+  <img src="https://img.shields.io/badge/Streamlit-app-FF6A1A?style=flat-square&logo=streamlit&logoColor=white" alt="Streamlit">
+  <img src="https://img.shields.io/badge/Ollama-local%20LLM-FF6A1A?style=flat-square&logo=ollama&logoColor=white" alt="Ollama">
+  <img src="https://img.shields.io/badge/SQLite-sqlite--vec-FF6A1A?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite + sqlite-vec">
+  <img src="https://img.shields.io/badge/pandas-data-FF6A1A?style=flat-square&logo=pandas&logoColor=white" alt="pandas">
+  <img src="https://img.shields.io/badge/100%25-local-111111?style=flat-square" alt="100% local">
+</p>
+
 # garmo
 
 Local training tracker that pulls your Garmin data, lets you upload coaching
