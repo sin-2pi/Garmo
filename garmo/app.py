@@ -19,7 +19,7 @@ st.set_page_config(page_title="garmo", page_icon="🏃", layout="wide",
 # One small, durable CSS block. Caps + centers content (the #1 "Apple" lever), hides
 # Streamlit's notebook chrome, and lays out the chat-app-style chat. Theming (font,
 # color, radius, borders) all lives in .streamlit/config.toml — not here.
-st.html(
+st.markdown(  # unsafe_allow_html keeps <style>; st.html runs DOMPurify which strips it.
     """
     <style>
       /* Hide only the Deploy button + main menu — NOT the whole toolbar, which also
@@ -27,6 +27,14 @@ st.html(
       footer, [data-testid="stAppDeployButton"], [data-testid="stMainMenu"] {display: none;}
       header[data-testid="stHeader"] {background: transparent;}
       .block-container {max-width: 920px; padding-top: 2.5rem; padding-bottom: 5rem;}
+      /* Keep the content centered on the VIEWPORT, not the main column: the column starts
+         at the sidebar's right edge, so its center jumps left when the sidebar collapses.
+         When the sidebar is open, shift the block left by half its width to re-center.
+         ponytail: 150px = half the default 300px sidebar; if the user drag-resizes the
+         sidebar this is approximate — fine for a single-user local app. */
+      [data-testid="stApp"]:has([data-testid="stSidebar"][aria-expanded="true"]) .block-container {
+        transform: translateX(-150px);
+      }
       /* chat-app-style sidebar: grow the content column so Settings pins to the bottom.
          The item list is nested wrappers; make each flex+grow so margin-top:auto reaches
          a tall container, then bottom-pin the Settings block via its layout wrapper. */
@@ -34,6 +42,20 @@ st.html(
       [data-testid="stSidebarUserContent"] > div:first-child,
       [data-testid="stSidebarUserContent"] [data-testid="stVerticalBlock"]:has(> div > .st-key-settings-btn) {flex: 1; display: flex; flex-direction: column;}
       [data-testid="stLayoutWrapper"]:has(> .st-key-settings-btn) {margin-top: auto;}
+      /* Sidebar chat rows = flat, full-width, left-aligned tertiary buttons with a hover
+         tint and rounded corners (chat-app recents). The wrapper is a keyed container per
+         row (.st-key-row-<id>) holding the open button + the ✕ delete button. */
+      [class*="st-key-row-"] {border-radius: 8px;}
+      [class*="st-key-row-"] button {justify-content: flex-start; text-align: left; border: none;}
+      [class*="st-key-row-"]:hover {background: rgba(120,120,128,0.12);}  /* neutral hover tint, both themes */
+      /* Active chat → a filled rounded pill. Marked by the .st-key-row-active wrapper. */
+      .st-key-row-active {background: rgba(120,120,128,0.16);}
+      /* Delete (✕) hidden until the row is hovered (button stays in DOM for a stable target). */
+      [class*="st-key-row-"] [class*="st-key-del-"] button {opacity: 0; transition: opacity 0.1s;}
+      [class*="st-key-row-"]:hover [class*="st-key-del-"] button {opacity: 0.6;}
+      [class*="st-key-row-"] [class*="st-key-del-"] button:hover {opacity: 1;}
+      /* "Recents" section caption: tighten its spacing. */
+      .st-key-recents-label {margin: 0.75rem 0 0.15rem 0.25rem;}
       /* Settings dialog: cap height + scroll its body so it never runs past the viewport. */
       [data-testid="stDialog"] [role="dialog"] {max-height: 85vh; overflow-y: auto;}
 
@@ -60,7 +82,7 @@ st.html(
       /* No avatars (chat apps show none). */
       [data-testid="stChatMessageAvatarUser"],
       [data-testid="stChatMessageAvatarAssistant"] {display: none;}
-      /* USER → blue iMessage-style bubble hard against the right edge, with a tail.
+      /* USER → grey iMessage-style bubble hard against the right edge, with a tail.
          Role isn't a DOM attr, so we match the .st-key-msg-user-* wrapper. The row is
          forced full-width (avatar hidden, no reserved slot) so the bubble reaches the edge. */
       [class*="st-key-msg-user-"] [data-testid="stChatMessage"] {
@@ -69,25 +91,34 @@ st.html(
       }
       [class*="st-key-msg-user-"] [data-testid="stChatMessageContent"] {
         position: relative;  /* anchor for the ::after tail */
-        background: #0A84FF; color: #FFFFFF;  /* config.toml primaryColor = "from you" */
-        border-radius: 18px; padding: 0.5rem 0.9rem; max-width: 75%;
+        background: #F5F5F7; border-radius: 18px;  /* ponytail: literal token = config.toml
+          secondaryBackgroundColor; no theme CSS var in Streamlit 1.58. */
+        padding: 0.5rem 0.9rem; max-width: 75%;
         /* flex:0 0 auto shrink-wraps the (else-growing) content; margin-left:auto eats all
            free space on the left so the bubble pins to the row's right edge (!important beats
            emotion's own resolved left margin on this element). */
         flex: 0 0 auto !important; margin-left: auto !important; margin-right: 0 !important;
       }
-      [class*="st-key-msg-user-"] [data-testid="stChatMessageContent"] * {color: #FFFFFF;}
       /* iMessage tail: a small triangle at the bubble's bottom-right corner. */
       [class*="st-key-msg-user-"] [data-testid="stChatMessageContent"]::after {
         content: ""; position: absolute; right: -5px; bottom: 4px;
-        border: 7px solid transparent; border-left-color: #0A84FF; border-bottom: 0;
+        border: 7px solid transparent; border-left-color: #F5F5F7; border-bottom: 0;
         transform: rotate(8deg);
       }
       /* ASSISTANT → left, full width, no bubble. */
       [class*="st-key-msg-assistant-"] [data-testid="stChatMessage"] {background: transparent; padding: 0;}
       [class*="st-key-msg-assistant-"] [data-testid="stChatMessageContent"] {background: transparent; padding: 0; max-width: 100%;}
+      /* Dark mode follows the OS (config.toml [theme.dark]). The two bubble literals above
+         are light-grey; swap them to the dark secondaryBackgroundColor so the bubble + tail
+         stay legible on the dark canvas. ponytail: only these two need overriding — every
+         other color is Streamlit-themed. */
+      @media (prefers-color-scheme: dark) {
+        [class*="st-key-msg-user-"] [data-testid="stChatMessageContent"] {background: #2C2C2E;}
+        [class*="st-key-msg-user-"] [data-testid="stChatMessageContent"]::after {border-left-color: #2C2C2E;}
+      }
     </style>
-    """
+    """,
+    unsafe_allow_html=True,
 )
 
 def _greeting():
@@ -140,6 +171,23 @@ def chat_models():
     return names or [db.CHAT_MODEL]
 
 
+def chat_model(conn):
+    """Active chat model: the saved setting, else the configured default. ponytail: in the DB
+    (not a widget key) so the choice survives the Settings dialog closing."""
+    return db.get_setting(conn, "chat_model", "") or db.CHAT_MODEL
+
+
+@st.cache_data(ttl=60)
+def embed_models():
+    """Installed Ollama embedding models (the inverse filter of chat_models)."""
+    try:
+        names = [m.model for m in ollama.list().models]
+    except Exception:
+        return [db.EMBED_MODEL]
+    names = [n for n in names if "embed" in n.lower()]
+    return names or [db.EMBED_MODEL]
+
+
 def _avg(vals):
     vals = [v for v in vals if v is not None]
     return sum(vals) / len(vals) if vals else None
@@ -163,7 +211,8 @@ def _ask(conn, q):
     """Stream an answer and persist both turns. The msg-*-live wrapper keys match the
     same .st-key-msg-{role}-* CSS the history loop uses, so the streamed turn aligns
     identically to its persisted re-render on the next run."""
-    if st.session_state.get("cid") is None:  # first message starts a conversation
+    fresh = st.session_state.get("cid") is None  # first message starts a conversation
+    if fresh:
         st.session_state.cid = db.new_conversation(conn, q)
     db.add_message(conn, st.session_state.cid, "user", q)
     with st.container(key="msg-user-live"):
@@ -172,11 +221,16 @@ def _ask(conn, q):
         with st.chat_message("assistant"):
             try:
                 text = st.write_stream(insights.answer(
-                    conn, q, model=st.session_state.get("model")))
+                    conn, q, model=chat_model(conn)))
             except Exception as e:
                 text = f"Error: {e}"
                 st.error(text)
     db.add_message(conn, st.session_state.cid, "assistant", text)
+    if fresh:
+        # The sidebar already rendered (above this tab body) before the conversation
+        # existed, so a new chat wouldn't show in Recents until the next interaction.
+        # One rerun re-queries the sidebar so it appears immediately.
+        st.rerun()
 
 
 def _close_settings():
@@ -189,14 +243,45 @@ def settings_dialog(conn):
     fragment, so the multi-step Garmin MFA flow survives its reruns. ponytail: st.tabs
     renders every tab body each run and the active tab is client-side, so the MFA
     multi-step flow survives unchanged — no MFA logic edits needed."""
-    st.caption(f"chat: `{db.CHAT_MODEL}` · embed: `{db.EMBED_MODEL}`")
+    st.caption(f"chat: `{chat_model(conn)}` · embed: `{rag.embed_model(conn)}`")
     t_gen, t_sync, t_goals, t_know, t_sys = st.tabs(
         ["General", "Sync", "Goals", "Knowledge", "System prompt"])
 
     with t_gen:
+        # Chat model: persisted to the settings table (NOT a bare widget key — Streamlit
+        # garbage-collects widget-key state for widgets not rendered, so a key="model" value
+        # set in this dialog vanishes once the dialog closes). _ask reads chat_model(conn).
         models = chat_models()
-        default_i = models.index(db.CHAT_MODEL) if db.CHAT_MODEL in models else 0
-        st.session_state.model = st.selectbox("Model", models, index=default_i)
+        active_chat = chat_model(conn)
+        if active_chat not in models:
+            models = [active_chat] + models
+        chosen_chat = st.selectbox("Chat model", models, index=models.index(active_chat))
+        if chosen_chat != active_chat:
+            db.set_setting(conn, "chat_model", chosen_chat)
+            st.rerun()
+
+        # Embed model: persisted to the settings table; rag.embed_model(conn) reads it.
+        embeds = embed_models()
+        active_embed = rag.embed_model(conn)
+        if active_embed not in embeds:
+            embeds = [active_embed] + embeds
+        chosen = st.selectbox("Embedding model", embeds, index=embeds.index(active_embed))
+        if chosen != active_embed:
+            # Switching is only safe if the new model's output dim matches the fixed vec0
+            # table (db.EMBED_DIM); otherwise KNN against stored chunks breaks.
+            try:
+                dim = rag.model_dim(chosen)
+            except Exception:
+                dim = None
+            if dim and dim != db.EMBED_DIM and db.chunk_count(conn):
+                st.warning(
+                    f"`{chosen}` outputs {dim}-d vectors but stored knowledge is "
+                    f"{db.EMBED_DIM}-d. Switching will break search until you clear and "
+                    f"re-ingest your documents."
+                )
+            db.set_setting(conn, "embed_model", chosen)
+            st.rerun()
+
         st.caption(
             "🔒 Your password goes only to Garmin's official login and is never saved. "
             "Your metrics and questions stay on this machine (local Ollama) — "
@@ -318,8 +403,8 @@ def _settings_knowledge(conn):
                 skipped.append(pdf.name)
             else:
                 to_do.append(pdf)
-        for name in skipped:
-            st.info(f"Skipped {name} (already ingested)")
+        if skipped:  # one message, not one per file (those stacked on re-clicks)
+            st.info(f"Skipped {len(skipped)} already-ingested file(s): {', '.join(skipped)}")
         if to_do:
             bar = st.progress(0.0, text="Starting…")
             done_files = 0
@@ -358,21 +443,27 @@ _maybe_auto_sync(conn)
 # Settings modal pinned at the bottom.
 with st.sidebar:
     st.title("garmo")
-    if st.button("＋ New chat", width="stretch"):
+    if st.button("＋  New chat", width="stretch", type="tertiary"):
         st.session_state.cid = None
         st.rerun()
-    for c in db.list_conversations(conn):
+    convos = db.list_conversations(conn)
+    if convos:
+        with st.container(key="recents-label"):
+            st.caption("Recents")
+    for c in convos:
         active = st.session_state.get("cid") == c["id"]
-        open_col, del_col = st.columns([6, 1], gap="small")
-        label = ("• " if active else "") + c["title"]  # • marks the open chat; no fragile CSS
-        if open_col.button(label, key=f"open-{c['id']}", type="tertiary", width="stretch"):
-            st.session_state.cid = c["id"]
-            st.rerun()
-        if del_col.button("✕", key=f"del-{c['id']}", type="tertiary"):
-            db.delete_conversation(conn, c["id"])
-            if active:
-                st.session_state.cid = None
-            st.rerun()
+        # Per-row keyed wrapper drives the CSS: .st-key-row-active = filled pill, hover reveals ✕.
+        with st.container(key="row-active" if active else f"row-{c['id']}"):
+            open_col, del_col = st.columns([6, 1], gap="small")
+            if open_col.button(c["title"], key=f"open-{c['id']}", type="tertiary", width="stretch"):
+                st.session_state.cid = c["id"]
+                st.rerun()
+            with del_col.container(key=f"del-{c['id']}"):  # .st-key-del-* → hidden until row hover
+                if st.button("✕", key=f"delbtn-{c['id']}", type="tertiary"):
+                    db.delete_conversation(conn, c["id"])
+                    if active:
+                        st.session_state.cid = None
+                    st.rerun()
 
     with st.container(key="settings-btn"):  # .st-key-settings-btn pins this to the bottom
         if st.button("⚙️ Settings", width="stretch", type="tertiary"):
@@ -410,7 +501,8 @@ with tab_chat:
             # rerun — CSS alone can't force-scroll an existing container.
             st.html(
                 "<script>const b=window.parent.document.querySelector('.st-key-chat-scroll');"
-                "if(b)b.scrollTop=b.scrollHeight;</script>"
+                "if(b)b.scrollTop=b.scrollHeight;</script>",
+                unsafe_allow_javascript=True,  # st.html ignores JS otherwise
             )
             with st.container(key="composer"):
                 q = st.chat_input("Ask about your training…")

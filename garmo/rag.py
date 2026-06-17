@@ -55,10 +55,22 @@ def chunk(text, size=CHUNK_SIZE, overlap=CHUNK_OVERLAP):
     return chunks
 
 
-def embed(text, prefix):
+def embed(text, prefix, model=None):
     # nomic-embed-text wants task prefixes; harmless for other models.
-    resp = ollama.embed(model=db.EMBED_MODEL, input=f"{prefix}{text}")
+    resp = ollama.embed(model=model or db.EMBED_MODEL, input=f"{prefix}{text}")
     return resp["embeddings"][0]
+
+
+def embed_model(conn):
+    """Active embed model: the saved setting, else the configured default.
+    ponytail: one indirection so a Settings change takes effect without touching db.EMBED_MODEL."""
+    return db.get_setting(conn, "embed_model", "") or db.EMBED_MODEL
+
+
+def model_dim(model):
+    """Output dimensionality of an embed model (one probe call). Used to warn before a
+    switch that would mismatch the fixed vec0 table (EMBED_DIM) and break KNN."""
+    return len(embed("x", "", model))
 
 
 def ingest(conn, path, source=None, on_progress=None):
@@ -68,9 +80,10 @@ def ingest(conn, path, source=None, on_progress=None):
     so callers can drive a progress bar.
     """
     source = source or os.path.basename(path)
+    m = embed_model(conn)
     chunks = chunk(extract_text(path))
     for i, c in enumerate(chunks):
-        db.store_chunk(conn, source, i, c, embed(c, "search_document: "))
+        db.store_chunk(conn, source, i, c, embed(c, "search_document: ", m))
         if on_progress:
             on_progress(i + 1, len(chunks))
     return len(chunks)
@@ -78,4 +91,5 @@ def ingest(conn, path, source=None, on_progress=None):
 
 def retrieve(conn, query, k=5):
     """Return the k most relevant trainer passages as (text, source) for a query."""
-    return [(text, source) for text, source, _dist in db.knn(conn, embed(query, "search_query: "), k)]
+    vec = embed(query, "search_query: ", embed_model(conn))
+    return [(text, source) for text, source, _dist in db.knn(conn, vec, k)]

@@ -28,3 +28,19 @@ codeFont = "ui-monospace, 'SF Mono', Menlo, monospace"
 [theme.sidebar]
 backgroundColor = "#FBFBFD"            # a hair off the canvas = subtle depth
 borderColor = "#E5E5EA"
+
+# Dark variant: Streamlit auto-applies these when the OS/browser is in dark mode (and via
+# the ⋮ theme menu) — no in-app toggle needed. Apple system-dark palette.
+[theme.dark]
+primaryColor = "#0A84FF"
+backgroundColor = "#1C1C1E"
+secondaryBackgroundColor = "#2C2C2E"
+textColor = "#F5F5F7"
+borderColor = "#38383A"
+linkColor = "#0A84FF"
+dataframeHeaderBackgroundColor = "#2C2C2E"
+# ponytail: chartCategoricalColors isn't a per-theme key in 1.58 — base [theme] colors apply.
+
+[theme.dark.sidebar]
+backgroundColor = "#161618"
+borderColor = "#38383A"
