@@ -6,12 +6,14 @@ import tempfile
 # Make `garmo` importable when run as a script via `streamlit run garmo/app.py`.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+import ollama
 import pandas as pd
 import streamlit as st
 
 from garmo import db, garmin, insights, rag
 
-st.set_page_config(page_title="garmo", page_icon="🏃", layout="wide")
+st.set_page_config(page_title="garmo", page_icon="🏃", layout="wide",
+                   initial_sidebar_state="expanded")
 
 # One small, durable CSS block. Caps + centers content (the #1 "Apple" lever), hides
 # Streamlit's notebook chrome, pill-shapes the suggestion chips. Theming (font, color,
@@ -19,7 +21,10 @@ st.set_page_config(page_title="garmo", page_icon="🏃", layout="wide")
 st.html(
     """
     <style>
-      header[data-testid="stHeader"], #MainMenu, footer {display: none;}
+      /* Hide only the Deploy button + main menu — NOT the whole toolbar, which also
+         contains the sidebar expand arrow. Keep the header bar (transparent). */
+      footer, [data-testid="stAppDeployButton"], [data-testid="stMainMenu"] {display: none;}
+      header[data-testid="stHeader"] {background: transparent;}
       .block-container {max-width: 920px; padding-top: 2.5rem; padding-bottom: 5rem;}
       .st-key-hero {text-align: center; padding: 3.5rem 0 1.5rem;}
       div[class*="st-key-chip-"] button {border-radius: 999px;}
@@ -50,6 +55,18 @@ def secret(key):
         return ""
 
 
+@st.cache_data(ttl=60)
+def chat_models():
+    """Installed Ollama chat models (embed model filtered out). Cached briefly so we
+    don't hit Ollama every rerun. ponytail: 60s ttl, pull list refreshes on its own."""
+    try:
+        names = [m.model for m in ollama.list().models]
+    except Exception:
+        return [db.CHAT_MODEL]  # Ollama down: offer the configured default, don't crash
+    names = [n for n in names if "embed" not in n.lower()]
+    return names or [db.CHAT_MODEL]
+
+
 def _avg(vals):
     vals = [v for v in vals if v is not None]
     return sum(vals) / len(vals) if vals else None
@@ -77,7 +94,7 @@ def _ask(conn, q):
     st.chat_message("user").write(q)
     with st.chat_message("assistant"):
         try:
-            text = st.write_stream(insights.answer(conn, q))
+            text = st.write_stream(insights.answer(conn, q, model=st.session_state.get("model")))
         except Exception as e:
             text = f"Error: {e}"
             st.error(text)
@@ -98,6 +115,9 @@ with st.sidebar:
 
     with st.container(border=True):
         st.subheader("Chats")
+        models = chat_models()
+        default_i = models.index(db.CHAT_MODEL) if db.CHAT_MODEL in models else 0
+        st.session_state.model = st.selectbox("Model", models, index=default_i)
         if st.button("＋ New chat", width="stretch"):
             st.session_state.cid = None
             st.rerun()
