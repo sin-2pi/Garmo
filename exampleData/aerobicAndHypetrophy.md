@@ -2,7 +2,7 @@ SYSTEMATIC REVIEW
 
 # The Effects of Concurrent Aerobic and Strength Training on Muscle Fiber Hypertrophy: A Systematic Review and Meta-Analysis
 
-Tommy R. Lundberg $ ^{1,2} $ Ⓤ · Joshua F. Feuerbacher $ ^{3} $ · Marvin Sünkeler $ ^{3} $ · Moritz Schumann $ ^{3} $ Ⓤ
+Tommy R. Lundberg 1,2  · Joshua F. Feuerbacher 3 · Marvin Sünkeler 3 · Moritz Schumann 3
 
 Accepted: 4 April 2022 / Published online: 27 April 2022
 
@@ -66,17 +66,13 @@ Data extraction was performed independently by two authors. The following data w
 
 Standardized mean differences (SMD) for each group were calculated using the mean difference divided by the pre-test standard deviation for each group separately, whereby the difference between these effects is considered the SMD. An inverse variance-weighted random-effects model was fitted to the effect sizes and 95% confidence intervals (CIs) were calculated around the mean. This model was selected because variance was expected owing to the heterogeneity in study designs. Additionally, log variability ratios were calculated. Meta-analyses were performed using R (3.6.2), RStudio (1.2.5033), and the metafor package (version 2.4.0) [18]. Effect sizes were calculated for pre-test post-test control group designs using raw score standardization as previously recommended [19, 20] and the exact sampling variance of effect sizes was calculated as recommended [19].
 
-Heterogeneity (i.e., $\tau^{2}$), was estimated using the restricted maximum-likelihood estimator [21]. To complete the heterogeneity analyses, the $Q$ test for heterogeneity [22] and the $I^{2}$ statistic [23] were also calculated, with values of 20%, 50%, and 75% indicating low, moderate, and high heterogeneity, respectively [24]. Studentized residuals and Cook's distances were examined to assess whether studies might be outliers and/or overly influential [25]. A trim-and-fill funnel plot was created to estimate the number of studies that might be missing from the meta-analysis (Fig. S1 of the ESM). The rank correlation test [26] and regression test [27] using the standard error of the observed outcomes as the predictor were used to examine the SMDs for funnel plot asymmetry.
+Heterogeneity (i.e., 2), was estimated using the restricted maximum-likelihood estimator [21]. To complete the heterogeneity analyses, the Qtest for heterogeneity [22] and the I2statistic [23] were also calculated, with values of 20%, 50%, and 75% indicating low, moderate, and high heterogeneity, respectively [24]. Studentized residuals and Cook's distances were examined to assess whether studies might be outliers and/or overly influential [25]. A trim-and-fill funnel plot was created to estimate the number of studies that might be missing from the meta-analysis (Fig. S1 of the ESM). The rank correlation test [26] and regression test [27] using the standard error of the observed outcomes as the predictor were used to examine the SMDs for funnel plot asymmetry.
 
 Effect sizes from studies with more than two intervention or control groups were combined in accordance with the recommendations of the Cochrane Handbook by recalculating the mean and pooling the standard deviation of each intervention group [28], except for a subgroup analysis where different interventions from individual studies were included in separate subgroups. Similarly, pre-data and post-data from studies that assessed variances of type II fibers (e.g., type IIa and IIb/IIx fibers) were combined for an interindividual comparison.
 
-Subgroup analyses were conducted for aerobic training type (i.e., cycling vs running), concurrent training frequency (i.e., low frequency of  $ 4.5 \pm 0.8 $ vs high frequency of  $ 6.3 \pm 0.8 $ weekly sessions, equating to  $ 2.2 \pm 0.3 $ vs  $ 3.2 \pm 0.4 $ weekly sessions in the strength training-only group), training status (i.e., untrained vs active), and training modality (i.e., concurrent training on different days vs concurrent training on the same day vs concurrent training in the same session). The thresholds for training frequency were determined with the aim of comparing two balanced groups. Because of inconsistent reporting in the original articles, no further distinctions in terms of training status were made. For studies comparing concurrent training in the same session, we also compared the training order (i.e., aerobic training before strength training vs strength training before aerobic training) if a sufficient number of studies was available. Studies were placed into subgroups based on the description provided in the manuscript. This was particularly true for training status: studies were classified as “untrained” if participants were clearly described as “sedentary,” “previously
+Subgroup analyses were conducted for aerobic training type (i.e., cycling vs running), concurrent training frequency (i.e., low frequency of  4.5 ± 0.8 vs high frequency of  6.3 ± 0.8 weekly sessions, equating to  2.2 ± 0.3 vs  3.2 ± 0.4 weekly sessions in the strength training-only group), training status (i.e., untrained vs active), and training modality (i.e., concurrent training on different days vs concurrent training on the same day vs concurrent training in the same session). The thresholds for training frequency were determined with the aim of comparing two balanced groups. Because of inconsistent reporting in the original articles, no further distinctions in terms of training status were made. For studies comparing concurrent training in the same session, we also compared the training order (i.e., aerobic training before strength training vs strength training before aerobic training) if a sufficient number of studies was available. Studies were placed into subgroups based on the description provided in the manuscript. This was particularly true for training status: studies were classified as “untrained” if participants were clearly described as “sedentary,” “previously
 
-<div style="text-align: center;"><img src="https://pplines-online.bj.bcebos.com/deploy/official/paddleocr/pp-ocr-vl-16-online//d705d5bb-afd4-438f-b99d-910e788ccc3b/markdown_3/imgs/img_in_image_box_102_103_1084_1097.jpg?authorization=bce-auth-v1%2FALTAKDN8mY5KlNI7zaRpLmOqrw%2F2026-06-17T00%3A33%3A07Z%2F-1%2F%2Fbf43ebd54c8ac67edebf80d5a21ab6f6c1f3405144e4163509f253a4a36f86ea" alt="Image" width="82%" /></div>
-
-
-<div style="text-align: center;"><div style="text-align: center;">Fig. 1 Flowchart of the search process and study selection</div> </div>
-
+Fig. 1 Flowchart of the search process and study selection
 
 untrained," or "inactive". Conversely, all other studies were classified as "active" (i.e., "recreationally active," "trained," and "well-trained").
 
@@ -84,41 +80,13 @@ untrained," or "inactive". Conversely, all other studies were classified as "act
 
 Risk of bias for the included studies was assessed using the Physiotherapy Evidence Database (PEDro) scale
 
-independently by two authors. The PEDro scale has previously been assessed as a valid measure of the methodological quality of randomized trials [29]. Studies with scores >6 were considered to be of “high quality,” studies with scores of 4–5 were considered to be of “medium quality,” and studies with scores <4 were considered to be of “low quality”. The following sources of bias were considered: selection (sequence generation and allocation concealment), performance (blinding of participants/personnel), detection (blinding outcome assessors), attrition (incomplete outcome data), reporting (selective reporting), and other potential bias (e.g., recall bias). The risk of bias scores for the included studies are shown in Table S2 of the ESM. The mean score for criteria 2–11 of the PEDro-scale was  $ 4.3 \pm 0.8 $, indicating a medium quality.
+independently by two authors. The PEDro scale has previously been assessed as a valid measure of the methodological quality of randomized trials [29]. Studies with scores >6 were considered to be of “high quality,” studies with scores of 4–5 were considered to be of “medium quality,” and studies with scores
 
-## 3 Results
+RE Model for All Studies (Q = 68.42, df = 29, p = 0.000;  2 = 58.6\% )
 
-### 3.1 Study Characteristics
+Test for Subgroup Differences:  QM = 3.85 , df = 1, p = 0.363
 
-The final analysis included 15 studies that examined both type I and II fiber hypertrophy. A total of 300 participants were included, of which 153 participants performed supervised combined aerobic and strength training and 147 participants performed strength training alone. Among the included studies, cycling was the most common type of aerobic training (12 studies), followed by running (three studies).
-
-### 3.2 Overall Muscle Fiber Hypertrophy
-
-A total of 15 studies [6, 30–43] were included in the quantitative analysis. The SMDs ranged from -1.71 to 1.13, and the estimated SMD based on the random-effects model was -0.23 (95% CI -0.46 to -0.00, p=0.050). The forest plot showing the observed outcomes and the estimate based on the random-effects model is shown in Fig. 2. The Q test revealed that the true outcomes appear to be heterogeneous (Q(29)=68.42, p<0.001,  $ \tau^2=0.24 $,  $ I^2=58.6\% $). The estimated average log variability ratio based on the random-effects model was -0.12 (95% CI -0.26 to 0.02, p=0.097).
-
-### 3.3 Type I Muscle Fiber Hypertrophy
-
-The SMD for type I fiber hypertrophy ranged from -1.71 to 1.03. The estimated SMD for the random-effects model was -0.34 (95% CI -0.72 to 0.04, p=0.078). The Q test revealed that the true outcomes appear to be heterogeneous ( $ Q(14)=44.96 $, p<0.001,  $ \tau^2=0.40 $,  $ I^2=70.4\% $). Of all selected predictors, the number of concurrent training sessions accounted for 34.6% of the observed heterogeneity, while the type of aerobic training (i.e., cycling, running) accounted for 7.3% of the heterogeneity. Subgroup analyses revealed no statistically significant differences between groups (Figs. 3, 4, 5, 6, 7; Figs. S2–S6 of the ESM).
-
-### 3.4 Type II Muscle Fiber Hypertrophy
-
-The SMD for type II fiber hypertrophy ranged from -1.49 to 1.13. The estimated SMD based on the random-effects model was -0.13 (95% CI -0.39 to 0.12, p=0.315). The Q test for heterogeneity was not significant (Q(14)=22.04, p=0.078,  $ \tau^{2}=0.08 $,  $ I^{2}=29.7\% $). Subgroup analyses revealed no statistically significant differences between groups (Figs. 3, 4, 5, 6, 7; Figs. S7–S11 of the ESM). Furthermore, between-group analyses comparing type I and II fiber hypertrophy within each subgroup revealed no statistically significant differences ( $ p\geq0.05 $).
-
-## 4 Discussion
-
-The aim of this study was to evaluate the compatibility of concurrent aerobic and strength training in relation to muscle fiber hypertrophy adaptations. Concurrent training resulted in a small (SMD - 0.2, p = 0.05) attenuation of muscle fiber hypertrophy when both type I and type II fibers were combined. The observed heterogeneity was significant only for type I fibers and this was partially explained by the overall training frequency and the type of aerobic training. Indeed, a significant interference effect was observed for type I fibers when aerobic training was performed by running but not cycling. None of the other subgroup analyses (i.e., based on concurrent training frequency, training status, training modality, and training order of same-session training) revealed a statistically significant interference effect for fiber hypertrophy.
-
-Considering that our previous analysis showed no interference effect on whole muscle hypertrophy [4], our finding of interference in muscle fiber size adaptation is intriguing. Because the gold standard measures of muscle size, i.e., MRI and CT, measure the anatomical cross-sectional area of the whole muscle, it is possible that early changes in fiber size are associated with changes in muscle architecture, such as increased pennation angle, mask early hypertrophic effects that are not detected on MRI or CT. Although both aerobic and strength training affect pennation angle [44], few studies have examined the effects of concurrent training on muscle architecture. While Shamim et al. found no differences in the change in pennation angle with concurrent training compared to strength training alone [44], others found a significant increase after concurrent, but not sole, strength training [43]. Thus, while it is still unclear whether architectural changes actually contribute to explaining the discrepancy between fiber and whole muscle hypertrophy, a preferential increase in pennation angle with concurrent
-
-<div style="text-align: center;"><img src="https://pplines-online.bj.bcebos.com/deploy/official/paddleocr/pp-ocr-vl-16-online//2da114c8-ae83-4a7e-8cd2-0342e8c63b3d/markdown_0/imgs/img_in_image_box_110_114_1080_825.jpg?authorization=bce-auth-v1%2FALTAKDN8mY5KlNI7zaRpLmOqrw%2F2026-06-17T00%3A33%3A06Z%2F-1%2F%2F4a20fee7ecc8677210beb2dd41a53dc55b1891b037c2a069ad250e29e64009e0" alt="Image" width="81%" /></div>
-
-
-RE Model for All Studies (Q = 68.42, df = 29, p = 0.000;  $ \Gamma^{2} = 58.6\% $)
-
-Test for Subgroup Differences:  $ Q_{M} = 3.85 $, df = 1, p = 0.363
-
-<div style="text-align: center;"><div style="text-align: center;">Fig. 2 Forest plot comparing differences in hypertrophy of type I and type II fibers. CI confidence interval, SMD standardized mean difference, RE random effects model</div> </div>
-
+Fig. 2 Forest plot comparing differences in hypertrophy of type I and type II fibers. CI confidence interval, SMD standardized mean difference, RE random effects model
 
 training could result in an increased physiological cross-sectional area that is not detected when an anatomical cross-sectional area is assessed on MRI or CT.
 
@@ -126,21 +94,13 @@ Another possibility could relate to the recruitment pattern of each fiber type. 
 
 Another interesting finding was that running seemed to exacerbate the interference effect in type I fibers compared with cycling. This could be attributed to the different nature of running compared to cycling, as running is associated
 
-<div style="text-align: center;"><img src="https://pplines-online.bj.bcebos.com/deploy/official/paddleocr/pp-ocr-vl-16-online//2da114c8-ae83-4a7e-8cd2-0342e8c63b3d/markdown_1/imgs/img_in_image_box_106_105_1084_974.jpg?authorization=bce-auth-v1%2FALTAKDN8mY5KlNI7zaRpLmOqrw%2F2026-06-17T00%3A33%3A06Z%2F-1%2F%2F0c6ba8b8c90f0d37cd79bb5794234c7bcca15ed588490043c78ec5f7fa33e34a" alt="Image" width="82%" /></div>
-
-
-<div style="text-align: center;"><div style="text-align: center;">Fig. 3 Forest plot comparing differences in hypertrophy of type I and II fibers between low and high training frequency. CI confidence interval, SMD standardized mean difference</div> </div>
-
+Fig. 3 Forest plot comparing differences in hypertrophy of type I and II fibers between low and high training frequency. CI confidence interval, SMD standardized mean difference
 
 with repetitive eccentric loading and stretch–shortening activities, whereas cycling provokes a higher emphasis on concentric work and a longer time under tension. This may, in turn, be associated with greater inflammatory stress induced by running as compared with cycling [47], possibly increasing redox and metabolic stress that may blunt the responsiveness to strength exercise. A direct comparison of muscle hypertrophy induced by aerobic training confirms that cycling can indeed elicit increased muscle size, whereas the effect of running is negligible [48, 49]. However, in the present meta-analysis, the effects of running were based on only three studies. Although caution should be exercised when interpreting these findings, it can be recommended that athletes and fitness enthusiasts seeking to increase muscle mass should consider cycling rather than running as an aerobic training modality.
 
 We also note that many of the studies included in this analysis were small and that the reliability of muscle fiber size measurements is rather low. A recent study examined the variability of histochemical measurements of muscle
 
-<div style="text-align: center;"><img src="https://pplines-online.bj.bcebos.com/deploy/official/paddleocr/pp-ocr-vl-16-online//2da114c8-ae83-4a7e-8cd2-0342e8c63b3d/markdown_2/imgs/img_in_image_box_106_108_1085_841.jpg?authorization=bce-auth-v1%2FALTAKDN8mY5KlNI7zaRpLmOqrw%2F2026-06-17T00%3A33%3A07Z%2F-1%2F%2F620ff775f749bd2ccff63068defecde862be0497f1793010be203c6430363c9c" alt="Image" width="82%" /></div>
-
-
-<div style="text-align: center;"><div style="text-align: center;">Fig. 4 Forest plot comparing differences in hypertrophy of type I and II fibers separated by type of aerobic training. CI confidence interval, SMD standardized mean difference</div> </div>
-
+Fig. 4 Forest plot comparing differences in hypertrophy of type I and II fibers separated by type of aerobic training. CI confidence interval, SMD standardized mean difference
 
 fiber within subjects and found a coefficient of variation of 13% for fiber area measurements [46]. The authors concluded that if fiber hypertrophy is of particular interest, it is preferable to analyze and average two or more biopsies from different sites to obtain more reliable results. Overall, this demonstrates that caution should be exercised when interpreting muscle fiber size data from single biopsies. It should also be noted that the majority of included studies were of only moderate quality, while two studies were of poor quality and only one was of good quality. Thus, future studies with adequate power, including both whole muscle and fiber measurements from two biopsy sites, may shed further light on the potential difference in the time course of hypertrophic effects of concurrent training and sole strength training.
 
@@ -148,23 +108,11 @@ fiber within subjects and found a coefficient of variation of 13% for fiber area
 
 Our results suggest that concurrent aerobic and strength training may induce attenuated muscle fiber hypertrophy compared with strength training alone, but this does not necessarily translate into differences in whole muscle hypertrophy. Furthermore, we provide preliminary evidence that this interference effect may be more pronounced when aerobic training is performed by running compared with cycling, at least in type I fibers. Future studies are needed to elucidate possible differences in the time course of the hypertrophic effect at the whole muscle and fiber levels, and to clarify whether there are fiber type-specific effects of concurrent training.
 
-<div style="text-align: center;"><img src="https://pplines-online.bj.bcebos.com/deploy/official/paddleocr/pp-ocr-vl-16-online//2da114c8-ae83-4a7e-8cd2-0342e8c63b3d/markdown_3/imgs/img_in_image_box_106_106_1086_978.jpg?authorization=bce-auth-v1%2FALTAKDN8mY5KlNI7zaRpLmOqrw%2F2026-06-17T00%3A33%3A07Z%2F-1%2F%2F0628ffbacd1c6877404452c99ed0ea58bddb5e1bf589fbea223dd1d16232a841" alt="Image" width="82%" /></div>
+Fig. 5 Forest plot comparing differences in hypertrophy of type I and II fibers between active and untrained participants. CI confidence interval, SMD standardized mean difference
 
+Fig. 6 Forest plot comparing differences in hypertrophy of type I and II fibers between different day training, same day training, and same session training. CI confidence interval, SMD standardized mean difference
 
-<div style="text-align: center;"><div style="text-align: center;">Fig. 5 Forest plot comparing differences in hypertrophy of type I and II fibers between active and untrained participants. CI confidence interval, SMD standardized mean difference</div> </div>
-
-
-<div style="text-align: center;"><img src="https://pplines-online.bj.bcebos.com/deploy/official/paddleocr/pp-ocr-vl-16-online//2da114c8-ae83-4a7e-8cd2-0342e8c63b3d/markdown_4/imgs/img_in_image_box_106_105_1086_954.jpg?authorization=bce-auth-v1%2FALTAKDN8mY5KlNI7zaRpLmOqrw%2F2026-06-17T00%3A33%3A08Z%2F-1%2F%2F1ba32808da97b498bdb4bc9ab290924833351c619d9b3ae5abeb36074f7360e6" alt="Image" width="82%" /></div>
-
-
-<div style="text-align: center;"><div style="text-align: center;">Fig. 6 Forest plot comparing differences in hypertrophy of type I and II fibers between different day training, same day training, and same session training. CI confidence interval, SMD standardized mean difference</div> </div>
-
-
-<div style="text-align: center;"><img src="https://pplines-online.bj.bcebos.com/deploy/official/paddleocr/pp-ocr-vl-16-online//0a7ad7b1-cab4-440c-8f71-22348e7130ac/markdown_0/imgs/img_in_image_box_107_105_1087_975.jpg?authorization=bce-auth-v1%2FALTAKDN8mY5KlNI7zaRpLmOqrw%2F2026-06-17T00%3A33%3A06Z%2F-1%2F%2Fcb092329f60793f10b3851ee60ece4f6ca814208af392b8280c74d498132bda5" alt="Image" width="82%" /></div>
-
-
-<div style="text-align: center;"><div style="text-align: center;">Fig. 7 Forest plot comparing differences in hypertrophy of type I and II fibers between different exercise orders during same-session training. CI confidence interval, SMD standardized mean difference</div> </div>
-
+Fig. 7 Forest plot comparing differences in hypertrophy of type I and II fibers between different exercise orders during same-session training. CI confidence interval, SMD standardized mean difference
 
 Supplementary Information The online version contains supplementary material available at https://doi.org/10.1007/s40279-022-01688-x.
 
@@ -293,4 +241,3 @@ meta-analysis. Sports Med. 2022;52(3):601–612. https://doi.org/10.1007/s40279-
 48. Grgic J, Mcllvenna LC, Fyfe JJ, et al. Does aerobic training promote the same skeletal muscle hypertrophy as resistance training? A systematic review and meta-analysis. Sports Med. 2019;49(2):233–54.
 
 49. Konopka AR, Harber MP. Skeletal muscle hypertrophy after aerobic exercise training. Exerc Sport Sci Rev. 2014;42(2):53–61.
-
