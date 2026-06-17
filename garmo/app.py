@@ -17,8 +17,8 @@ st.set_page_config(page_title="garmo", page_icon="🏃", layout="wide",
                    initial_sidebar_state="expanded")
 
 # One small, durable CSS block. Caps + centers content (the #1 "Apple" lever), hides
-# Streamlit's notebook chrome, pill-shapes the suggestion chips. Theming (font, color,
-# radius, borders) all lives in .streamlit/config.toml — not here.
+# Streamlit's notebook chrome, and lays out the chat-app-style chat. Theming (font,
+# color, radius, borders) all lives in .streamlit/config.toml — not here.
 st.html(
     """
     <style>
@@ -27,8 +27,6 @@ st.html(
       footer, [data-testid="stAppDeployButton"], [data-testid="stMainMenu"] {display: none;}
       header[data-testid="stHeader"] {background: transparent;}
       .block-container {max-width: 920px; padding-top: 2.5rem; padding-bottom: 5rem;}
-      .st-key-hero {text-align: center; padding: 3.5rem 0 1.5rem;}
-      div[class*="st-key-chip-"] button {border-radius: 999px;}
       /* chat-app-style sidebar: grow the content column so Settings pins to the bottom.
          The item list is nested wrappers; make each flex+grow so margin-top:auto reaches
          a tall container, then bottom-pin the Settings block via its layout wrapper. */
@@ -38,20 +36,48 @@ st.html(
       [data-testid="stLayoutWrapper"]:has(> .st-key-settings-btn) {margin-top: auto;}
       /* Settings dialog: cap height + scroll its body so it never runs past the viewport. */
       [data-testid="stDialog"] [role="dialog"] {max-height: 85vh; overflow-y: auto;}
-      /* chat-app chat: history scrolls in its own box; st.chat_input stays pinned at the
-         bottom (Streamlit pins it natively). overflow-anchor keeps it from jumping up on rerun. */
-      .st-key-chat-scroll {max-height: calc(100vh - 16rem); overflow-y: auto; overflow-anchor: auto;}
+
+      /* ── chat-app chat ─────────────────────────────────────────────────────
+         Empty state: greeting + composer centered vertically in the tab. */
+      .st-key-tabchat-empty {
+        display: flex; flex-direction: column; justify-content: center;
+        align-items: center; text-align: center; min-height: calc(100vh - 12rem);
+      }
+      .st-key-tabchat-empty .st-key-composer {width: 100%; max-width: 720px;}
+      /* Active state: history scrolls in its own box; the composer sticks to the tab
+         bottom. sticky (not fixed) scopes it to the tab subtree, so it can never paint
+         on the Metrics tab (Streamlit display:none's the inactive tab body). */
+      .st-key-chat-scroll {max-height: calc(100vh - 14rem); overflow-y: auto; overflow-anchor: auto;}
+      .st-key-tabchat-active .st-key-composer {
+        position: sticky; bottom: 0; z-index: 5;
+        background: #FFFFFF; padding-top: 0.5rem;  /* ponytail: literal token — Streamlit 1.58
+          exposes no theme CSS var; matches config.toml backgroundColor (swap if going dark). */
+      }
+      /* No avatars (chat apps show none). */
+      [data-testid="stChatMessageAvatarUser"],
+      [data-testid="stChatMessageAvatarAssistant"] {display: none;}
+      /* USER → right-aligned rounded bubble. Role isn't a DOM attr, so we match the
+         .st-key-msg-user-* wrapper each message is rendered inside. */
+      [class*="st-key-msg-user-"] [data-testid="stChatMessage"] {background: transparent; padding: 0; flex-direction: row-reverse;}
+      [class*="st-key-msg-user-"] [data-testid="stChatMessageContent"] {
+        background: #F5F5F7; border-radius: 18px;  /* ponytail: literal token = config.toml
+          secondaryBackgroundColor; no theme CSS var in Streamlit 1.58. */
+        padding: 0.5rem 0.9rem; max-width: 75%;
+        /* The content is a flex item with emotion's flex-grow:1, so it fills the row;
+           flex:0 0 auto lets it shrink-wrap, then margin-left:auto pushes the bubble right. */
+        flex: 0 0 auto; margin-left: auto;
+      }
+      /* ASSISTANT → left, full width, no bubble. */
+      [class*="st-key-msg-assistant-"] [data-testid="stChatMessage"] {background: transparent; padding: 0;}
+      [class*="st-key-msg-assistant-"] [data-testid="stChatMessageContent"] {background: transparent; padding: 0; max-width: 100%;}
     </style>
     """
 )
 
-# Pre-canned prompts shown as chips on an empty chat. Static — no backend.
-CHIPS = [
-    "Am I training enough for my goal?",
-    "How's my sleep trending?",
-    "Is my resting HR improving?",
-    "What should I focus on this week?",
-]
+def _greeting():
+    h = datetime.now().hour
+    return "Good morning" if h < 12 else "Good afternoon" if h < 18 else "Good evening"
+    # ponytail: stdlib hour bucket; no name (app has only an email, not a name).
 
 
 @st.cache_resource
@@ -118,20 +144,24 @@ def _kpi_cards(df):
 
 
 def _ask(conn, q):
-    """Stream an answer and persist both turns. Shared by chat input + chips."""
+    """Stream an answer and persist both turns. The msg-*-live wrapper keys match the
+    same .st-key-msg-{role}-* CSS the history loop uses, so the streamed turn aligns
+    identically to its persisted re-render on the next run."""
     if st.session_state.get("cid") is None:  # first message starts a conversation
         st.session_state.cid = db.new_conversation(conn, q)
     db.add_message(conn, st.session_state.cid, "user", q)
-    st.chat_message("user").write(q)
+    with st.container(key="msg-user-live"):
+        st.chat_message("user").write(q)
     passages = rag.retrieve(conn, q)  # retrieve here so we can show which docs matched
-    with st.chat_message("assistant"):
-        try:
-            text = st.write_stream(insights.answer(
-                conn, q, model=st.session_state.get("model"), passages=passages))
-        except Exception as e:
-            text = f"Error: {e}"
-            st.error(text)
-        _sources(passages)
+    with st.container(key="msg-assistant-live"):
+        with st.chat_message("assistant"):
+            try:
+                text = st.write_stream(insights.answer(
+                    conn, q, model=st.session_state.get("model"), passages=passages))
+            except Exception as e:
+                text = f"Error: {e}"
+                st.error(text)
+            _sources(passages)
     db.add_message(conn, st.session_state.cid, "assistant", text)
 
 
@@ -357,31 +387,37 @@ tab_chat, tab_metrics = st.tabs(["💬 Insights", "📊 Metrics"])
 with tab_chat:
     cid = st.session_state.get("cid")
     history = db.get_messages(conn, cid) if cid else []
-    if not history and not st.session_state.get("pending"):
-        with st.container(key="hero"):
-            st.markdown("## Ask your coach anything")
-            st.caption("Grounded in your Garmin metrics, goals, and uploaded coaching material.")
-        cols = st.columns(len(CHIPS), gap="small")
-        for i, (col, chip) in enumerate(zip(cols, CHIPS)):
-            with col.container(key=f"chip-{i}"):
-                # Stash + rerun so the answer renders full-width below, not inside this
-                # quarter-width column (where _ask would otherwise stream a cramped reply).
-                if st.button(chip, width="stretch", type="secondary"):
-                    st.session_state.pending = chip
-                    st.rerun()
+    if not history and not st.session_state.get("ask"):
+        # Empty chat: chat-app landing — greeting + composer centered (CSS) in the tab.
+        with st.container(key="tabchat-empty"):
+            st.markdown(f"## {_greeting()}")
+            with st.container(key="composer"):
+                q = st.chat_input("Ask about your training…")
     else:
-        with st.container(key="chat-scroll"):
-            for m in history:
-                st.chat_message(m["role"]).write(m["content"])
-        # ponytail: 1-line JS to stick the scroll box to the newest message after a rerun —
-        # CSS alone can't force-scroll an existing container. window.parent: st.html iframes.
-        st.html(
-            "<script>const b=window.parent.document.querySelector('.st-key-chat-scroll');"
-            "if(b)b.scrollTop=b.scrollHeight;</script>"
-        )
-    q = st.chat_input("Ask about your training…") or st.session_state.pop("pending", None)
+        with st.container(key="tabchat-active"):
+            with st.container(key="chat-scroll"):
+                for i, m in enumerate(history):
+                    # Role isn't a DOM attr — the keyed wrapper is what the CSS aligns on.
+                    with st.container(key=f"msg-{m['role']}-{i}"):
+                        st.chat_message(m["role"]).write(m["content"])
+                # First prompt from the empty state arrives here so it streams INSIDE the
+                # scroll box, aligned exactly like the history it'll re-render as next run.
+                live = st.session_state.pop("ask", None)
+                if live:
+                    _ask(conn, live)
+            # ponytail: 1-line JS to stick the scroll box to the newest message after a
+            # rerun — CSS alone can't force-scroll an existing container.
+            st.html(
+                "<script>const b=window.parent.document.querySelector('.st-key-chat-scroll');"
+                "if(b)b.scrollTop=b.scrollHeight;</script>"
+            )
+            with st.container(key="composer"):
+                q = st.chat_input("Ask about your training…")
     if q:
-        _ask(conn, q)
+        # Stash + rerun so the prompt renders in the ACTIVE layout (inside chat-scroll),
+        # not the now-stale empty branch. The `ask` guard above forces the active branch.
+        st.session_state.ask = q
+        st.rerun()
 
 with tab_metrics:
     rows = db.recent_daily(conn, 90)
