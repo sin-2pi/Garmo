@@ -61,12 +61,18 @@ def embed(text, prefix):
     return resp["embeddings"][0]
 
 
-def ingest(conn, path, source=None):
-    """Chunk + embed a PDF/Markdown/text file into the store. Returns chunks added."""
+def ingest(conn, path, source=None, on_progress=None):
+    """Chunk + embed a PDF/Markdown/text file into the store. Returns chunks added.
+
+    on_progress(done, total): optional callback fired after each chunk is embedded,
+    so callers can drive a progress bar.
+    """
     source = source or os.path.basename(path)
     chunks = chunk(extract_text(path))
     for i, c in enumerate(chunks):
         db.store_chunk(conn, source, i, c, embed(c, "search_document: "))
+        if on_progress:
+            on_progress(i + 1, len(chunks))
     return len(chunks)
 
 

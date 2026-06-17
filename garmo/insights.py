@@ -3,7 +3,9 @@ import ollama
 
 from . import db, rag
 
-SYSTEM = (
+# Default system prompt — editable + persisted via the settings table (Settings →
+# System prompt). answer() falls back to this when nothing is saved.
+DEFAULT_SYSTEM = (
     "You are a knowledgeable, honest endurance/strength coach. "
     "Ground your advice in the athlete's actual metrics and stated goals, and lean on the "
     "TRAINER KNOWLEDGE excerpts when relevant (cite them naturally, e.g. 'your uploaded material suggests...'). "
@@ -53,6 +55,21 @@ def metrics_summary(conn, days=30):
     return "\n".join(lines)
 
 
+def _goals_text(conn):
+    """Render the structured goals dict into prompt lines. Unset fields are omitted."""
+    g = db.get_goals(conn)
+    unit = db.get_setting(conn, "unit", "lb")
+    parts = []
+    if g.get("fivek"):
+        parts.append(f"- 5k target: {g['fivek']}")
+    for key, label in (("squat", "Squat"), ("bench", "Bench"), ("deadlift", "Deadlift")):
+        if g.get(key):
+            parts.append(f"- {label} target: {g[key]} {unit}")
+    if g.get("other"):
+        parts.append(g["other"].strip())
+    return "\n".join(parts) or "(no goals set)"
+
+
 def answer(conn, question, model=None, k=5, passages=None):
     """Yield streamed answer text. Uses metrics + goals + retrieved trainer passages.
 
@@ -63,16 +80,16 @@ def answer(conn, question, model=None, k=5, passages=None):
         passages = rag.retrieve(conn, question, k)
     texts = [p[0] if isinstance(p, (tuple, list)) else p for p in passages]
     knowledge = "\n\n".join(f"[{i + 1}] {p}" for i, p in enumerate(texts)) or "(none uploaded)"
-    goals = db.get_goals(conn).strip() or "(no goals set)"
     content = (
-        f"GOALS:\n{goals}\n\n"
+        f"GOALS:\n{_goals_text(conn)}\n\n"
         f"{metrics_summary(conn)}\n\n"
         f"TRAINER KNOWLEDGE:\n{knowledge}\n\n"
         f"QUESTION: {question}"
     )
+    system = db.get_setting(conn, "system_prompt", "") or DEFAULT_SYSTEM
     stream = ollama.chat(
         model=model or db.CHAT_MODEL,
-        messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": content}],
+        messages=[{"role": "system", "content": system}, {"role": "user", "content": content}],
         stream=True,
     )
     for part in stream:

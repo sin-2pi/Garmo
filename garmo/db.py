@@ -1,6 +1,8 @@
 """SQLite store: training metrics + trainer-knowledge vectors in one file."""
+import json
 import os
 import sqlite3
+from datetime import datetime
 
 import sqlite_vec
 from sqlite_vec import serialize_float32
@@ -23,6 +25,9 @@ CREATE TABLE IF NOT EXISTS activities (
   avg_hr INTEGER, max_hr INTEGER, calories REAL, raw TEXT
 );
 CREATE TABLE IF NOT EXISTS goals (id INTEGER PRIMARY KEY CHECK (id = 1), text TEXT);
+-- ponytail: one generic key/value table for every scalar setting (unit, sync_time,
+-- last_sync, system_prompt) instead of a singleton table per feature.
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS chunks (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   source TEXT, idx INTEGER, text TEXT
@@ -95,16 +100,52 @@ def recent_activities(conn, limit=10):
     ).fetchall()
 
 
+# --- settings (generic key/value) ---------------------------------------
+def get_setting(conn, key, default=""):
+    r = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+    return r["value"] if r else default
+
+
+def set_setting(conn, key, value):
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES (?, ?) "
+        "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        (key, value),
+    )
+    conn.commit()
+
+
+def sync_due(now, target_hhmm, last_iso):
+    """True if an auto-resync is due: schedule set, today's target passed, not yet synced
+    today. Pure date math (no Streamlit), so it's unit-testable."""
+    if not target_hhmm:
+        return False
+    target = datetime.strptime(target_hhmm, "%H:%M").replace(
+        year=now.year, month=now.month, day=now.day)
+    return now >= target and (not last_iso or datetime.fromisoformat(last_iso) < target)
+
+
 # --- goals ---------------------------------------------------------------
+# Stored as a JSON dict in the one goals.text column. ponytail: fixed fields,
+# JSON in one column — no schema migration. 5k is kept as a string, not parsed.
 def get_goals(conn):
+    """Return goals as a dict. Legacy freeform text (pre-JSON) surfaces as {"other": ...}."""
     r = conn.execute("SELECT text FROM goals WHERE id = 1").fetchone()
-    return r["text"] if r else ""
+    raw = r["text"] if r else ""
+    if not raw:
+        return {}
+    try:
+        d = json.loads(raw)
+        return d if isinstance(d, dict) else {"other": raw}
+    except (ValueError, TypeError):
+        return {"other": raw}  # legacy freeform string
 
 
-def set_goals(conn, text):
+def set_goals(conn, goals):
+    """Persist a goals dict."""
     conn.execute(
         "INSERT INTO goals (id, text) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET text=excluded.text",
-        (text,),
+        (json.dumps(goals),),
     )
     conn.commit()
 
