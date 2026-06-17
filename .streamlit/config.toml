@@ -1,0 +1,30 @@
+# Apple-clean light theme. Dark variant lives in config_dark.toml (see README).
+# Also delivers the local-only bind + no-telemetry the README promises.
+[server]
+address = "127.0.0.1"
+headless = true
+
+[browser]
+gatherUsageStats = false
+
+[theme]
+base = "light"
+primaryColor = "#0A84FF"               # single Apple-blue accent
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F5F5F7"   # Apple near-white gray: cards, inputs
+textColor = "#1D1D1F"                  # near-black, not pure black
+borderColor = "#E5E5EA"                # hairline
+linkColor = "#0A84FF"
+baseRadius = "large"
+baseFontSize = 15
+showSidebarBorder = true
+dataframeHeaderBackgroundColor = "#F5F5F7"
+chartCategoricalColors = ["#0A84FF", "#34C759", "#FF9F0A", "#FF3B30"]
+# Bare stacks pass straight to CSS font-family -> real SF Pro on Mac, no files, no CDN.
+font = "-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif"
+headingFont = "-apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, sans-serif"
+codeFont = "ui-monospace, 'SF Mono', Menlo, monospace"
+
+[theme.sidebar]
+backgroundColor = "#FBFBFD"            # a hair off the canvas = subtle depth
+borderColor = "#E5E5EA"

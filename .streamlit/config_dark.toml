@@ -1,0 +1,31 @@
+# Apple-tuned dark theme. To use: copy over config.toml (or symlink), then restart.
+#   cp garmo/../.streamlit/config_dark.toml .streamlit/config.toml
+# ponytail: swap-the-file beats a runtime theme switcher (no session state, no dual-palette
+# plumbing) for a single-user local app. Add a toggle only if switching becomes frequent.
+[server]
+address = "127.0.0.1"
+headless = true
+
+[browser]
+gatherUsageStats = false
+
+[theme]
+base = "dark"
+primaryColor = "#0A84FF"
+backgroundColor = "#1C1C1E"            # Apple system dark
+secondaryBackgroundColor = "#2C2C2E"   # cards, inputs
+textColor = "#F5F5F7"
+borderColor = "#38383A"
+linkColor = "#0A84FF"
+baseRadius = "large"
+baseFontSize = 15
+showSidebarBorder = true
+dataframeHeaderBackgroundColor = "#2C2C2E"
+chartCategoricalColors = ["#0A84FF", "#30D158", "#FF9F0A", "#FF453A"]
+font = "-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif"
+headingFont = "-apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, sans-serif"
+codeFont = "ui-monospace, 'SF Mono', Menlo, monospace"
+
+[theme.sidebar]
+backgroundColor = "#161618"
+borderColor = "#38383A"
