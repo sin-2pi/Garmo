@@ -2,9 +2,9 @@
 import json
 import os
 import tempfile
-from datetime import datetime
+from datetime import date, datetime
 
-from garmo import db, insights, rag
+from garmo import db, insights, plan, rag
 
 
 def _conn():
@@ -133,6 +133,107 @@ def test_sync_due():
     assert db.sync_due(after, "07:00", yesterday) is True        # last sync was yesterday
 
 
+# --- living workout plans (pure logic — no Ollama) ----------------------
+def test_current_week():
+    """1-based week index from the plan start date."""
+    assert plan.current_week("2026-06-15", date(2026, 6, 15)) == 1
+    assert plan.current_week("2026-06-15", date(2026, 6, 21)) == 1   # day 6, still week 1
+    assert plan.current_week("2026-06-15", date(2026, 6, 22)) == 2   # day 7 -> week 2
+    assert plan.current_week("2026-06-15", date(2026, 7, 6)) == 4
+    assert plan.current_week("2026-06-15", date(2026, 6, 10)) == 1   # before start clamps to 1
+
+
+def test_todays_sessions():
+    """Today's session by dayOfWeek match; rest day, block-complete, and empty states."""
+    content = {"weeks": [
+        {"week": 1, "days": [{"id": "w1d0", "dayOfWeek": 0, "session": "Intervals"},
+                              {"id": "w1d1", "dayOfWeek": 2, "session": "Easy run"}]},
+        {"week": 2, "days": [{"id": "w2d0", "dayOfWeek": 0, "session": "Tempo"}]},
+    ]}
+    start = "2026-06-15"  # a Monday
+    status, days = plan.todays_sessions(content, start, date(2026, 6, 15))  # Mon wk1
+    assert status == "active" and [d["id"] for d in days] == ["w1d0"], (status, days)
+    status, days = plan.todays_sessions(content, start, date(2026, 6, 16))  # Tue wk1 -> rest
+    assert status == "active" and days == [], (status, days)
+    status, _ = plan.todays_sessions(content, start, date(2026, 7, 20))  # past wk2 -> complete
+    assert status == "complete", status
+    assert plan.todays_sessions({"weeks": []}, start, date(2026, 6, 15))[0] == "empty"
+
+
+def test_should_adapt_noise_rejection():
+    """A single spiked resting-HR day must NOT move the plan; a sustained 7d rise must."""
+    spike = [{"resting_hr": 70, "sleep_seconds": None}] + \
+            [{"resting_hr": 50, "sleep_seconds": None}] * 13
+    assert plan.should_adapt(spike, {"weeks": []})[0] is False, "one spike should not trigger"
+    rise = [{"resting_hr": 56, "sleep_seconds": None}] * 7 + \
+           [{"resting_hr": 50, "sleep_seconds": None}] * 7
+    triggered, reason = plan.should_adapt(rise, {"weeks": []})
+    assert triggered is True and "resting HR up" in reason, (triggered, reason)
+
+
+def test_should_adapt_feel():
+    """The feel path fires on the mean of the last 3 done sessions, no-ops under 3."""
+    hard = {"weeks": [{"week": 1, "days": [
+        {"done": True, "feel": 9}, {"done": True, "feel": 8}, {"done": True, "feel": 9}]}]}
+    assert plan.should_adapt([], hard)[0] is True
+    easy = {"weeks": [{"week": 1, "days": [
+        {"done": True, "feel": 6}, {"done": True, "feel": 5}, {"done": True, "feel": 6}]}]}
+    assert plan.should_adapt([], easy)[0] is False
+    thin = {"weeks": [{"week": 1, "days": [{"done": True, "feel": 10}]}]}
+    assert plan.should_adapt([], thin)[0] is False, "fewer than 3 feel values must no-op"
+
+
+def test_merge_patch():
+    """Patch by id: upcoming only, preserve done/feel, ignore past weeks + unknown ids."""
+    content = {"weeks": [
+        {"week": 1, "days": [{"id": "w1d0", "session": "old1", "detail": "d1",
+                              "done": True, "feel": 7}]},
+        {"week": 2, "days": [{"id": "w2d0", "session": "old2", "detail": "d2",
+                              "done": False, "feel": None}]},
+    ]}
+    patched = db.merge_patch(content, 2, [
+        {"id": "w1d0", "session": "SHOULD-NOT-APPLY"},      # past week, ignored
+        {"id": "w2d0", "session": "new2", "detail": "nd2"},  # upcoming, applied
+        {"id": "zzz", "session": "ghost"},                   # unknown, ignored
+    ])
+    assert patched == ["w2d0"], patched
+    w1 = content["weeks"][0]["days"][0]
+    w2 = content["weeks"][1]["days"][0]
+    assert w1["session"] == "old1", "past week must be untouched"
+    assert w2["session"] == "new2" and w2["detail"] == "nd2", w2
+    assert w2["done"] is False and w2["feel"] is None, "done/feel preserved across patch"
+
+
+def test_validate_model_plan():
+    """Model plan shape: valid passes; out-of-range dayOfWeek rejected."""
+    good = {"weeks": [{"week": 1, "days": [
+        {"dayOfWeek": 0, "session": "Intervals", "detail": "6x800m"}]}]}
+    assert plan._validate_model_plan(good) is True
+    bad = {"weeks": [{"week": 1, "days": [
+        {"dayOfWeek": 9, "session": "x", "detail": "y"}]}]}
+    try:
+        plan._validate_model_plan(bad)
+        assert False, "dayOfWeek 9 should raise"
+    except ValueError:
+        pass
+
+
+def test_check_off_session():
+    """Check-off writes done + optional feel by id, leaving siblings untouched."""
+    conn = _conn()
+    pid = db.save_plan(conn, {"weeks": [{"week": 1, "days": [
+        {"id": "w1d0", "session": "Intervals", "detail": "x", "done": False, "feel": None},
+        {"id": "w1d1", "session": "Easy", "detail": "y", "done": False, "feel": None}]}]},
+        "rationale", "2026-06-15")
+    db.check_off_session(conn, pid, "w1d0", True, feel=8)
+    p = db.active_plan(conn)
+    days = p["content"]["weeks"][0]["days"]
+    assert days[0]["done"] is True and days[0]["feel"] == 8, days[0]
+    assert days[1]["done"] is False and days[1]["feel"] is None, days[1]
+    db.check_off_session(conn, pid, "w1d1", True)  # done without feel stays null
+    assert db.active_plan(conn)["content"]["weeks"][0]["days"][1]["feel"] is None
+
+
 if __name__ == "__main__":
     test_knn_roundtrip()
     test_metrics_summary()
@@ -143,4 +244,11 @@ if __name__ == "__main__":
     test_goals_legacy()
     test_settings_roundtrip()
     test_sync_due()
+    test_current_week()
+    test_todays_sessions()
+    test_should_adapt_noise_rejection()
+    test_should_adapt_feel()
+    test_merge_patch()
+    test_validate_model_plan()
+    test_check_off_session()
     print("OK")

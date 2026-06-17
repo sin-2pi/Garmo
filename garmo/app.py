@@ -11,7 +11,7 @@ import ollama
 import pandas as pd
 import streamlit as st
 
-from garmo import db, garmin, insights, rag
+from garmo import db, garmin, insights, plan, rag
 
 st.set_page_config(page_title="garmo", page_icon="🏃", layout="wide",
                    initial_sidebar_state="expanded")
@@ -166,6 +166,126 @@ c=db.connect(); db.init_db(c); g=garmin.resume(); g and garmin.sync(c,g,2)"
             db.set_setting(conn, "last_sync", datetime.now().isoformat())
     except Exception:
         pass  # a Garmin hiccup must never break app load
+
+
+def _maybe_adapt(conn):
+    """Daily living-plan adaptation. ponytail: gate to once/day via a settings stamp so we
+    don't re-hit the model every rerun; plan.should_adapt() inside decides if the rolling
+    7d trend (or recent feel) actually warrants a patch. Runs at load like the Garmin sync."""
+    if not db.active_plan(conn):
+        return
+    today = datetime.now().date()
+    if db.get_setting(conn, "last_adapt_date", "") == today.isoformat():
+        return
+    try:
+        with st.spinner("updating your plan…"):
+            plan.adapt(conn, today)
+    except Exception:
+        pass  # adapt() records its own 'failed' reason; a hiccup must never break load
+    db.set_setting(conn, "last_adapt_date", today.isoformat())
+
+
+def _session_row(conn, plan_id, s, is_today):
+    """One day's session: day label | session+detail (struck when done) | checkbox, with
+    feel revealed on check-off and an inline Explain popover."""
+    box = st.container(border=True) if is_today else st.container()
+    with box:
+        c1, c2, c3 = st.columns([1, 7, 2])
+        c1.caption("Today" if is_today else s["day"])
+        title = f"~~**{s['session']}**~~ · {s['detail']}" if s["done"] \
+            else f"**{s['session']}** · {s['detail']}"
+        c2.markdown(title)
+        done = c3.checkbox("done", value=s["done"], key=f"done-{plan_id}-{s['id']}",
+                           label_visibility="collapsed")
+        if done != s["done"]:
+            db.check_off_session(conn, plan_id, s["id"], done)
+            st.rerun()
+        if done:  # reveal feel only after check-off (optional — feel=None stays valid)
+            feel = st.segmented_control(
+                "How did it feel? (1–10, optional)", options=list(range(1, 11)),
+                default=s["feel"], key=f"feel-{plan_id}-{s['id']}")
+            if feel is not None and feel != s["feel"]:
+                db.check_off_session(conn, plan_id, s["id"], True, feel=feel)
+                st.rerun()
+        with st.popover("Why this session?"):
+            try:
+                st.write_stream(plan.explain(conn, s))
+            except Exception as e:
+                st.error(f"Couldn't explain right now: {e}")
+
+
+def _generate_plan(conn):
+    with st.spinner("Building your plan… (reading your books + metrics)"):
+        try:
+            plan.generate(conn)
+            st.rerun()
+        except Exception as e:
+            st.error(f"Couldn't build a valid plan from the model: {e}. "
+                     "Try again, or pick a larger chat model in Settings.")
+
+
+def _today_card(conn):
+    """Render today's session(s) as a read-only card. Returns True if it rendered (an
+    active plan exists), False otherwise so the caller keeps the centered empty landing."""
+    p = db.active_plan(conn)
+    if not p:
+        return False
+    status, sessions = plan.todays_sessions(
+        p["content"], p["start_date"], datetime.now().date())
+    if status == "empty":
+        return False
+    with st.container(key="today-card", border=True):
+        if status == "complete":
+            st.markdown("### Block complete")
+            st.caption("Nice work — generate a fresh block from the Plan tab.")
+        elif not sessions:
+            st.caption(f"Today · {plan.WEEKDAYS[datetime.now().weekday()]}")
+            st.markdown("### Rest")
+        else:
+            st.caption(f"Today · {sessions[0]['day']}")
+            for s in sessions:
+                st.markdown(f"**{s['session']}** · {s['detail']}")
+    return True
+
+
+def _plan_tab(conn):
+    p = db.active_plan(conn)
+    if not p:
+        st.markdown("#### No plan yet")
+        st.caption("Generate a multi-week plan from your metrics, goals, and uploaded "
+                   "trainer books. It adapts as your data comes in.")
+        if st.button("Generate plan", width="stretch"):
+            _generate_plan(conn)
+        return
+    # Adaptation banner — explicit 'Got it' dismiss so the reason is actually read.
+    if p["last_adapt_at"] and (not p["last_viewed"] or p["last_viewed"] < p["last_adapt_at"]):
+        reason = p["last_adapt_reason"] or "Your plan was updated."
+        (st.warning if "fail" in reason.lower() else st.info)(f"Plan updated — {reason}")
+        if st.button("Got it", key="ack-adapt"):
+            db.mark_plan_viewed(conn, p["id"])
+            st.rerun()
+    st.markdown("## Plan")
+    if p["rationale"]:
+        with st.container(border=True):
+            st.write(p["rationale"])
+    weeks = p["content"]["weeks"]
+    total = sum(len(w["days"]) for w in weeks)
+    done = sum(1 for w in weeks for s in w["days"] if s["done"])
+    cw = min(plan.current_week(p["start_date"], datetime.now().date()), len(weeks))
+    if total:
+        st.progress(done / total,
+                    text=f"Week {cw} of {len(weeks)} · {done}/{total} sessions done")
+    today_dow = datetime.now().weekday()
+    for w in weeks:
+        with st.expander(f"Week {w['week']}", expanded=(w["week"] == cw)):
+            for s in w["days"]:
+                _session_row(conn, p["id"], s,
+                             is_today=(w["week"] == cw and s["dayOfWeek"] == today_dow))
+    st.divider()
+    with st.popover("Regenerate plan", use_container_width=True):
+        st.caption("Replaces your current plan and its check-off history.")
+        if st.button("Confirm regenerate", key="confirm-regen"):
+            _generate_plan(conn)
 
 
 @st.cache_data(ttl=60)
@@ -449,6 +569,7 @@ def _settings_system_prompt(conn):
 
 conn = get_conn()
 _maybe_auto_sync(conn)
+_maybe_adapt(conn)
 
 # chat-app-style sidebar: chat history IS the sidebar; everything else lives in the
 # Settings modal pinned at the bottom.
@@ -489,14 +610,24 @@ with st.sidebar:
     if st.session_state.get("show_settings"):
         settings_dialog(conn)
 
-tab_chat, tab_metrics = st.tabs(["💬 Insights", "📊 Metrics"])
+# Plan tab carries a dot when an adaptation hasn't been acknowledged, so the "it noticed"
+# moment is discoverable from anywhere (not just inside the Plan tab). Labels are plain
+# strings, so the marker is free.
+_p = db.active_plan(conn)
+_unseen = bool(_p and _p["last_adapt_at"] and
+               (not _p["last_viewed"] or _p["last_viewed"] < _p["last_adapt_at"]))
+tab_chat, tab_plan, tab_metrics = st.tabs(
+    ["💬 Insights", "🗓️ Plan ●" if _unseen else "🗓️ Plan", "📊 Metrics"])
 
 with tab_chat:
     cid = st.session_state.get("cid")
     history = db.get_messages(conn, cid) if cid else []
     if not history and not st.session_state.get("ask"):
-        # Empty chat: chat-app landing — greeting + composer centered (CSS) in the tab.
-        with st.container(key="tabchat-empty"):
+        # Empty chat: chat-app landing. When a plan exists, render today's card ABOVE the
+        # greeting and DON'T vertically-center (top-align), so the card + composer cluster
+        # stays above the fold; otherwise keep the centered greeting+composer focal point.
+        has_today = _today_card(conn)
+        with st.container(key="tabchat-top" if has_today else "tabchat-empty"):
             st.markdown(f"## {_greeting()}")
             with st.container(key="composer"):
                 q = st.chat_input("Ask about your training…")
@@ -526,6 +657,9 @@ with tab_chat:
         # not the now-stale empty branch. The `ask` guard above forces the active branch.
         st.session_state.ask = q
         st.rerun()
+
+with tab_plan:
+    _plan_tab(conn)
 
 with tab_metrics:
     rows = db.recent_daily(conn, 90)

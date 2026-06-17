@@ -42,6 +42,20 @@ CREATE TABLE IF NOT EXISTS messages (
   conversation_id INTEGER REFERENCES conversations(id) ON DELETE CASCADE,
   role TEXT, content TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP
 );
+-- Living workout plan. content is the JSON plan (weeks->days->sessions); one active
+-- plan at a time. ponytail: latest-change banner state (last_adapt_*) lives in columns
+-- here, not a separate events table — add plan_events only when history gets a UI.
+CREATE TABLE IF NOT EXISTS plans (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  created TEXT DEFAULT CURRENT_TIMESTAMP,
+  start_date TEXT,                 -- anchors "which week am I in"
+  active INTEGER DEFAULT 1,
+  content TEXT,                    -- JSON plan: weeks -> days -> sessions (id, dayOfWeek, day, session, detail, done, feel)
+  rationale TEXT,
+  last_adapt_at TEXT,
+  last_adapt_reason TEXT,
+  last_viewed TEXT
+);
 """
 
 
@@ -198,6 +212,99 @@ def delete_conversation(conn, conversation_id):
     conn.execute("DELETE FROM messages WHERE conversation_id=?", (conversation_id,))
     conn.execute("DELETE FROM conversations WHERE id=?", (conversation_id,))
     conn.commit()
+
+
+# --- living workout plans ----------------------------------------------
+def save_plan(conn, content, rationale, start_date):
+    """Store a new active plan (JSON content), deactivating any prior one. Returns id."""
+    conn.execute("UPDATE plans SET active = 0 WHERE active = 1")
+    cur = conn.execute(
+        "INSERT INTO plans (start_date, active, content, rationale) VALUES (?, 1, ?, ?)",
+        (start_date, json.dumps(content), rationale),
+    )
+    conn.commit()
+    return cur.lastrowid
+
+
+def active_plan(conn):
+    """The active plan as a dict {id, start_date, content(parsed), rationale,
+    last_adapt_at, last_adapt_reason, last_viewed}, or None."""
+    r = conn.execute(
+        "SELECT id, start_date, content, rationale, last_adapt_at, last_adapt_reason, "
+        "last_viewed FROM plans WHERE active = 1 ORDER BY id DESC LIMIT 1"
+    ).fetchone()
+    if not r:
+        return None
+    d = dict(r)
+    d["content"] = json.loads(d["content"]) if d["content"] else {"weeks": []}
+    return d
+
+
+def _save_content(conn, plan_id, content):
+    conn.execute("UPDATE plans SET content = ? WHERE id = ?", (json.dumps(content), plan_id))
+    conn.commit()
+
+
+def check_off_session(conn, plan_id, session_id, done, feel=None):
+    """Toggle a session's done flag (and optional 1-10 feel) by stable id, in one
+    read-modify-write so it can't race an adaptation write. feel=None leaves it unset."""
+    r = conn.execute("SELECT content FROM plans WHERE id = ?", (plan_id,)).fetchone()
+    if not r:
+        return
+    content = json.loads(r["content"]) if r["content"] else {"weeks": []}
+    for wk in content.get("weeks", []):
+        for s in wk.get("days", []):
+            if s.get("id") == session_id:
+                s["done"] = bool(done)
+                if feel is not None:
+                    s["feel"] = feel
+                _save_content(conn, plan_id, content)
+                return
+
+
+def apply_patch(conn, plan_id, current_week, patch, reason):
+    """Merge an adaptation patch into the active plan: replace session/detail by id for
+    UPCOMING sessions only (week >= current_week), preserving done/feel. Records the
+    latest-change banner state. Returns the list of patched session ids."""
+    r = conn.execute("SELECT content FROM plans WHERE id = ?", (plan_id,)).fetchone()
+    if not r:
+        return []
+    content = json.loads(r["content"]) if r["content"] else {"weeks": []}
+    patched = merge_patch(content, current_week, patch)
+    conn.execute(
+        "UPDATE plans SET content = ?, last_adapt_at = ?, last_adapt_reason = ?, "
+        "last_viewed = NULL WHERE id = ?",
+        (json.dumps(content), datetime.now().isoformat(), reason, plan_id),
+    )
+    conn.commit()
+    return patched
+
+
+def mark_plan_viewed(conn, plan_id):
+    """Acknowledge the adaptation banner so it doesn't reappear (set on explicit dismiss)."""
+    conn.execute("UPDATE plans SET last_viewed = ? WHERE id = ?",
+                 (datetime.now().isoformat(), plan_id))
+    conn.commit()
+
+
+def merge_patch(content, current_week, patch):
+    """Pure: mutate `content` in place, replacing session/detail by id for sessions in
+    week >= current_week. Preserves done/feel; never touches past weeks; ignores patch
+    ids not found upcoming. Returns patched ids. Unit-tested without a DB."""
+    by_id = {p["id"]: p for p in patch if "id" in p}
+    patched = []
+    for wk in content.get("weeks", []):
+        if wk.get("week", 0) < current_week:
+            continue
+        for s in wk.get("days", []):
+            p = by_id.get(s.get("id"))
+            if p:
+                if "session" in p:
+                    s["session"] = p["session"]
+                if "detail" in p:
+                    s["detail"] = p["detail"]
+                patched.append(s["id"])
+    return patched
 
 
 def knn(conn, embedding, k=5):

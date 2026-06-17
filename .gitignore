@@ -15,3 +15,4 @@ garmo.db
 .DS_Store
 .idea/
 .vscode/
+.gstack/
