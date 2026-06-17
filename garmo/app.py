@@ -70,8 +70,10 @@ def _kpi_cards(df):
 
 
 def _ask(conn, q):
-    """Append the question, stream the answer, store both. Shared by chat input + chips."""
-    st.session_state.messages.append({"role": "user", "content": q})
+    """Stream an answer and persist both turns. Shared by chat input + chips."""
+    if st.session_state.get("cid") is None:  # first message starts a conversation
+        st.session_state.cid = db.new_conversation(conn, q)
+    db.add_message(conn, st.session_state.cid, "user", q)
     st.chat_message("user").write(q)
     with st.chat_message("assistant"):
         try:
@@ -79,7 +81,7 @@ def _ask(conn, q):
         except Exception as e:
             text = f"Error: {e}"
             st.error(text)
-    st.session_state.messages.append({"role": "assistant", "content": text})
+    db.add_message(conn, st.session_state.cid, "assistant", text)
 
 
 conn = get_conn()
@@ -93,6 +95,22 @@ with st.sidebar:
             "Your metrics and questions stay on this machine (local Ollama) — "
             "nothing is sent to any cloud AI."
         )
+
+    with st.container(border=True):
+        st.subheader("Chats")
+        if st.button("＋ New chat", width="stretch"):
+            st.session_state.cid = None
+            st.rerun()
+        for c in db.list_conversations(conn):
+            open_col, del_col = st.columns([5, 1])
+            if open_col.button(c["title"], key=f"open-{c['id']}", width="stretch"):
+                st.session_state.cid = c["id"]
+                st.rerun()
+            if del_col.button("✕", key=f"del-{c['id']}"):
+                db.delete_conversation(conn, c["id"])
+                if st.session_state.get("cid") == c["id"]:
+                    st.session_state.cid = None
+                st.rerun()
 
     with st.container(border=True):
         st.subheader("Garmin sync")
@@ -165,20 +183,24 @@ with st.sidebar:
 tab_chat, tab_metrics = st.tabs(["💬 Insights", "📊 Metrics"])
 
 with tab_chat:
-    st.session_state.setdefault("messages", [])
-    if not st.session_state.messages:
+    cid = st.session_state.get("cid")
+    history = db.get_messages(conn, cid) if cid else []
+    if not history and not st.session_state.get("pending"):
         with st.container(key="hero"):
             st.markdown("## Ask your coach anything")
             st.caption("Grounded in your Garmin metrics, goals, and uploaded coaching material.")
         cols = st.columns(len(CHIPS), gap="small")
         for i, (col, chip) in enumerate(zip(cols, CHIPS)):
             with col.container(key=f"chip-{i}"):
+                # Stash + rerun so the answer renders full-width below, not inside this
+                # quarter-width column (where _ask would otherwise stream a cramped reply).
                 if st.button(chip, width="stretch", type="secondary"):
-                    _ask(conn, chip)
+                    st.session_state.pending = chip
+                    st.rerun()
     else:
-        for m in st.session_state.messages:
+        for m in history:
             st.chat_message(m["role"]).write(m["content"])
-    q = st.chat_input("Ask about your training…")
+    q = st.chat_input("Ask about your training…") or st.session_state.pop("pending", None)
     if q:
         _ask(conn, q)
 

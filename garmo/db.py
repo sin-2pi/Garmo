@@ -28,6 +28,15 @@ CREATE TABLE IF NOT EXISTS chunks (
   source TEXT, idx INTEGER, text TEXT
 );
 CREATE VIRTUAL TABLE IF NOT EXISTS vec_chunks USING vec0(embedding float[{EMBED_DIM}]);
+CREATE TABLE IF NOT EXISTS conversations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  conversation_id INTEGER REFERENCES conversations(id) ON DELETE CASCADE,
+  role TEXT, content TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP
+);
 """
 
 
@@ -114,6 +123,40 @@ def store_chunk(conn, source, idx, text, embedding):
 
 def chunk_count(conn):
     return conn.execute("SELECT COUNT(*) AS n FROM chunks").fetchone()["n"]
+
+
+# --- chat history --------------------------------------------------------
+def new_conversation(conn, title):
+    cur = conn.execute("INSERT INTO conversations (title) VALUES (?)", (title[:80],))
+    conn.commit()
+    return cur.lastrowid
+
+
+def add_message(conn, conversation_id, role, content):
+    conn.execute(
+        "INSERT INTO messages (conversation_id, role, content) VALUES (?, ?, ?)",
+        (conversation_id, role, content),
+    )
+    conn.commit()
+
+
+def list_conversations(conn, limit=30):
+    return conn.execute(
+        "SELECT id, title FROM conversations ORDER BY id DESC LIMIT ?", (limit,)
+    ).fetchall()
+
+
+def get_messages(conn, conversation_id):
+    return conn.execute(
+        "SELECT role, content FROM messages WHERE conversation_id=? ORDER BY id", (conversation_id,)
+    ).fetchall()
+
+
+def delete_conversation(conn, conversation_id):
+    # No FK cascade (SQLite needs PRAGMA foreign_keys=ON); delete children explicitly.
+    conn.execute("DELETE FROM messages WHERE conversation_id=?", (conversation_id,))
+    conn.execute("DELETE FROM conversations WHERE id=?", (conversation_id,))
+    conn.commit()
 
 
 def knn(conn, embedding, k=5):
