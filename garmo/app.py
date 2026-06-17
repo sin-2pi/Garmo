@@ -28,6 +28,13 @@ st.html(
       .block-container {max-width: 920px; padding-top: 2.5rem; padding-bottom: 5rem;}
       .st-key-hero {text-align: center; padding: 3.5rem 0 1.5rem;}
       div[class*="st-key-chip-"] button {border-radius: 999px;}
+      /* chat-app-style sidebar: grow the content column so Settings pins to the bottom.
+         The item list is nested wrappers; make each flex+grow so margin-top:auto reaches
+         a tall container, then bottom-pin the Settings block via its layout wrapper. */
+      [data-testid="stSidebarUserContent"] {display: flex; flex-direction: column; min-height: calc(100vh - 6rem);}
+      [data-testid="stSidebarUserContent"] > div:first-child,
+      [data-testid="stSidebarUserContent"] [data-testid="stVerticalBlock"]:has(> div > .st-key-settings-btn) {flex: 1; display: flex; flex-direction: column;}
+      [data-testid="stLayoutWrapper"]:has(> .st-key-settings-btn) {margin-top: auto;}
     </style>
     """
 )
@@ -117,105 +124,126 @@ def _sources(passages):
             st.markdown(f"**{source}** — {text[:200].strip()}…")
 
 
-conn = get_conn()
+def _close_settings():
+    st.session_state.show_settings = False  # dismiss callback: actually closes the modal
 
-with st.sidebar:
-    st.title("garmo")
+
+@st.dialog("Settings", width="large", on_dismiss=_close_settings)
+def settings_dialog(conn):
+    """Everything that isn't chat history. Logic moved verbatim from the old sidebar cards —
+    a @st.dialog runs in a fragment, so the multi-step Garmin MFA flow survives its reruns."""
     st.caption(f"chat: `{db.CHAT_MODEL}` · embed: `{db.EMBED_MODEL}`")
-    with st.expander("🔒 Privacy"):
-        st.caption(
-            "Your password goes only to Garmin's official login and is never saved. "
-            "Your metrics and questions stay on this machine (local Ollama) — "
-            "nothing is sent to any cloud AI."
-        )
+    models = chat_models()
+    default_i = models.index(db.CHAT_MODEL) if db.CHAT_MODEL in models else 0
+    st.session_state.model = st.selectbox("Model", models, index=default_i)
 
-    with st.container(border=True):
-        st.subheader("Chats")
-        models = chat_models()
-        default_i = models.index(db.CHAT_MODEL) if db.CHAT_MODEL in models else 0
-        st.session_state.model = st.selectbox("Model", models, index=default_i)
-        if st.button("＋ New chat", width="stretch"):
-            st.session_state.cid = None
-            st.rerun()
-        for c in db.list_conversations(conn):
-            open_col, del_col = st.columns([5, 1])
-            if open_col.button(c["title"], key=f"open-{c['id']}", width="stretch"):
-                st.session_state.cid = c["id"]
-                st.rerun()
-            if del_col.button("✕", key=f"del-{c['id']}"):
-                db.delete_conversation(conn, c["id"])
-                if st.session_state.get("cid") == c["id"]:
-                    st.session_state.cid = None
-                st.rerun()
+    st.divider()
+    st.subheader("Garmin sync")
+    email = st.text_input("Email", value=secret("garmin_email"))
+    password = st.text_input("Password", type="password", value=secret("garmin_password"))
+    days = st.number_input("Days to sync", 1, 365, 30)
 
-    with st.container(border=True):
-        st.subheader("Garmin sync")
-        email = st.text_input("Email", value=secret("garmin_email"))
-        password = st.text_input("Password", type="password", value=secret("garmin_password"))
-        days = st.number_input("Days to sync", 1, 365, 30)
+    def _run_sync(g):
+        n_days, n_acts = garmin.sync(conn, g, int(days))
+        st.success(f"Synced {n_days} days, {n_acts} activities")
 
-        def _run_sync(g):
-            n_days, n_acts = garmin.sync(conn, g, int(days))
-            st.success(f"Synced {n_days} days, {n_acts} activities")
+    if st.button("Sync", width="stretch"):
+        with st.spinner("Syncing Garmin…"):
+            try:
+                g = garmin.resume()  # cached token: no login call, no 429 risk
+                if g is None:
+                    g, needs_mfa = garmin.start_login(email or None, password or None)
+                    if needs_mfa:
+                        # MFA state lives on g — stash it, prompt for the code below.
+                        st.session_state["mfa_g"] = g
+                        st.rerun()
+                _run_sync(g)
+            except Exception as e:
+                st.error(f"Sync failed: {e}")
 
-        if st.button("Sync", width="stretch"):
-            with st.spinner("Syncing Garmin…"):
+    if "mfa_g" in st.session_state:
+        st.info("Garmin sent a one-time code to your email. Enter it to finish.")
+        code = st.text_input("MFA code")
+        if st.button("Verify code", width="stretch"):
+            with st.spinner("Verifying…"):
                 try:
-                    g = garmin.resume()  # cached token: no login call, no 429 risk
-                    if g is None:
-                        g, needs_mfa = garmin.start_login(email or None, password or None)
-                        if needs_mfa:
-                            # MFA state lives on g — stash it, prompt for the code below.
-                            st.session_state["mfa_g"] = g
-                            st.rerun()
+                    g = garmin.finish_mfa(st.session_state["mfa_g"], code.strip())
+                    del st.session_state["mfa_g"]
                     _run_sync(g)
                 except Exception as e:
-                    st.error(f"Sync failed: {e}")
+                    st.error(f"MFA failed: {e}")
 
-        if "mfa_g" in st.session_state:
-            st.info("Garmin sent a one-time code to your email. Enter it to finish.")
-            code = st.text_input("MFA code")
-            if st.button("Verify code", width="stretch"):
-                with st.spinner("Verifying…"):
-                    try:
-                        g = garmin.finish_mfa(st.session_state["mfa_g"], code.strip())
-                        del st.session_state["mfa_g"]
-                        _run_sync(g)
-                    except Exception as e:
-                        st.error(f"MFA failed: {e}")
+    if st.button("Sign out", width="stretch"):
+        garmin.sign_out()
+        st.session_state.pop("mfa_g", None)
+        st.success("Signed out — cached Garmin session cleared.")
 
-        if st.button("Sign out", width="stretch"):
-            garmin.sign_out()
-            st.session_state.pop("mfa_g", None)
-            st.success("Signed out — cached Garmin session cleared.")
+    st.divider()
+    st.subheader("Goals")
+    goals = st.text_area("Your training goals", value=db.get_goals(conn), height=120,
+                         placeholder="e.g. Run a sub-20 5k by fall; sleep 8h consistently")
+    if st.button("Save goals", width="stretch"):
+        db.set_goals(conn, goals)
+        st.success("Saved")
 
-    with st.container(border=True):
-        st.subheader("Goals")
-        goals = st.text_area("Your training goals", value=db.get_goals(conn), height=120,
-                             placeholder="e.g. Run a sub-20 5k by fall; sleep 8h consistently")
-        if st.button("Save goals", width="stretch"):
-            db.set_goals(conn, goals)
-            st.success("Saved")
+    st.divider()
+    st.subheader("Trainer knowledge")
+    st.caption(f"{db.chunk_count(conn)} chunks stored")
+    pdfs = st.file_uploader("Upload coaching PDFs/books", type=["pdf", "md", "txt"],
+                            accept_multiple_files=True)
+    if pdfs and st.button("Ingest", width="stretch"):
+        for pdf in pdfs:
+            if conn.execute("SELECT 1 FROM chunks WHERE source=? LIMIT 1", (pdf.name,)).fetchone():
+                st.info(f"Skipped {pdf.name} (already ingested)")
+                continue
+            tmp = os.path.join(tempfile.gettempdir(), pdf.name)
+            with open(tmp, "wb") as f:
+                f.write(pdf.getbuffer())
+            with st.spinner(f"Embedding {pdf.name}…"):
+                try:
+                    added = rag.ingest(conn, tmp, source=pdf.name)
+                    st.success(f"Added {added} chunks from {pdf.name}")
+                except Exception as e:
+                    st.error(f"Ingest failed for {pdf.name}: {e}")
 
-    with st.container(border=True):
-        st.subheader("Trainer knowledge")
-        st.caption(f"{db.chunk_count(conn)} chunks stored")
-        pdfs = st.file_uploader("Upload coaching PDFs/books", type=["pdf", "md", "txt"],
-                                accept_multiple_files=True)
-        if pdfs and st.button("Ingest", width="stretch"):
-            for pdf in pdfs:
-                if conn.execute("SELECT 1 FROM chunks WHERE source=? LIMIT 1", (pdf.name,)).fetchone():
-                    st.info(f"Skipped {pdf.name} (already ingested)")
-                    continue
-                tmp = os.path.join(tempfile.gettempdir(), pdf.name)
-                with open(tmp, "wb") as f:
-                    f.write(pdf.getbuffer())
-                with st.spinner(f"Embedding {pdf.name}…"):
-                    try:
-                        added = rag.ingest(conn, tmp, source=pdf.name)
-                        st.success(f"Added {added} chunks from {pdf.name}")
-                    except Exception as e:
-                        st.error(f"Ingest failed for {pdf.name}: {e}")
+    st.divider()
+    st.caption(
+        "🔒 Your password goes only to Garmin's official login and is never saved. "
+        "Your metrics and questions stay on this machine (local Ollama) — "
+        "nothing is sent to any cloud AI."
+    )
+
+
+conn = get_conn()
+
+# chat-app-style sidebar: chat history IS the sidebar; everything else lives in the
+# Settings modal pinned at the bottom.
+with st.sidebar:
+    st.title("garmo")
+    if st.button("＋ New chat", width="stretch"):
+        st.session_state.cid = None
+        st.rerun()
+    for c in db.list_conversations(conn):
+        active = st.session_state.get("cid") == c["id"]
+        open_col, del_col = st.columns([6, 1], gap="small")
+        label = ("• " if active else "") + c["title"]  # • marks the open chat; no fragile CSS
+        if open_col.button(label, key=f"open-{c['id']}", type="tertiary", width="stretch"):
+            st.session_state.cid = c["id"]
+            st.rerun()
+        if del_col.button("✕", key=f"del-{c['id']}", type="tertiary"):
+            db.delete_conversation(conn, c["id"])
+            if active:
+                st.session_state.cid = None
+            st.rerun()
+
+    with st.container(key="settings-btn"):  # .st-key-settings-btn pins this to the bottom
+        if st.button("⚙️ Settings", width="stretch", type="tertiary"):
+            st.session_state.show_settings = True
+            st.rerun()
+    # Stay open across internal reruns (e.g. the Garmin MFA st.rerun) so the code prompt
+    # survives; on_dismiss flips show_settings off when the user actually closes it.
+    if st.session_state.get("show_settings"):
+        settings_dialog(conn)
 
 tab_chat, tab_metrics = st.tabs(["💬 Insights", "📊 Metrics"])
 
