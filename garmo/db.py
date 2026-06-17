@@ -160,14 +160,14 @@ def delete_conversation(conn, conversation_id):
 
 
 def knn(conn, embedding, k=5):
-    """Return [(text, distance), ...] for the k nearest trainer chunks."""
+    """Return [(text, source, distance), ...] for the k nearest trainer chunks."""
     hits = conn.execute(
         "SELECT rowid, distance FROM vec_chunks WHERE embedding MATCH ? AND k = ? ORDER BY distance",
         (serialize_float32(embedding), k),
     ).fetchall()
     out = []
     for h in hits:
-        row = conn.execute("SELECT text FROM chunks WHERE id = ?", (h["rowid"],)).fetchone()
+        row = conn.execute("SELECT text, source FROM chunks WHERE id = ?", (h["rowid"],)).fetchone()
         if row:
-            out.append((row["text"], h["distance"]))
+            out.append((row["text"], row["source"], h["distance"]))
     return out
