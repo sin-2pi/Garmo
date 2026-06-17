@@ -30,18 +30,30 @@ all running locally on [Ollama](https://ollama.com).
 
 ## Use
 
-- **Sidebar → Garmin sync**: enter your Garmin Connect email/password and
-  click *Sync*. Your password goes only to Garmin's official login and is never
-  written to disk — only the OAuth token is cached (`~/.garminconnect`, `0600`),
-  so you won't re-enter the password each time. *Sign out* wipes that cached
-  token. To skip the form, put credentials in `.streamlit/secrets.toml` as
+Open **⚙️ Settings** (bottom of the sidebar) — it's tabbed:
+
+- **Sync**: enter your Garmin Connect email/password and *Sign in & sync*. Your
+  password goes only to Garmin's official login and is never written to disk —
+  only the OAuth token is cached (`~/.garminconnect`, `0600`). Once signed in,
+  the form is replaced by a one-click *Resync*; *Sign out* wipes the cached
+  token. Tick **Auto-resync daily** and pick a time to have the app catch up on
+  load. To skip the form, put credentials in `.streamlit/secrets.toml` as
   `garmin_email` / `garmin_password` (gitignored) — but that stores your password
   in plaintext, so the form + token cache is the safer default.
-- **Sidebar → Goals**: write your goals; they're injected into every answer.
-- **Sidebar → Trainer knowledge**: upload coaching PDFs to embed into the
-  knowledge base.
+- **Goals**: set a 5k target (mm:ss) and squat/bench/deadlift targets (lb or kg
+  toggle), plus a freeform box for anything else. They're injected into every answer.
+- **Knowledge**: upload coaching PDFs/Markdown to embed; a single progress bar
+  tracks the whole batch.
+- **System prompt**: edit the coach's instructions (or *Reset to default*).
 - **Insights tab**: ask things like *"Am I training enough to hit my goal?"*
 - **Metrics tab**: charts of steps / sleep / resting HR.
+
+> **Auto-resync** only fires while the app is open in a browser (Streamlit has no
+> background scheduler). For a truly unattended daily sync, add a cron job:
+> ```sh
+> */30 * * * * cd <repo> && .venv/bin/python -c "from garmo import db,garmin; \
+> c=db.connect(); db.init_db(c); g=garmin.resume(); g and garmin.sync(c,g,2)"
+> ```
 
 Everything is stored in a single `garmo.db` SQLite file. The app stays fully
 local: Streamlit telemetry is disabled and it binds to `127.0.0.1` only (see

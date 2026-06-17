@@ -2,8 +2,15 @@
 import json
 import os
 import tempfile
+from datetime import datetime
 
 from garmo import db, insights, rag
+
+
+def _conn():
+    conn = db.connect(os.path.join(tempfile.mkdtemp(), "t.db"))
+    db.init_db(conn)
+    return conn
 
 
 def _vec(*nonzero):
@@ -87,10 +94,53 @@ def test_chat_history():
     assert db.get_messages(conn, cid) == []  # children gone too
 
 
+def test_goals_roundtrip():
+    """Structured goals persist as a dict and round-trip."""
+    conn = _conn()
+    goals = {"fivek": "22:30", "squat": 315, "bench": 225, "deadlift": 405, "other": "sleep 8h"}
+    db.set_goals(conn, goals)
+    assert db.get_goals(conn) == goals, db.get_goals(conn)
+
+
+def test_goals_legacy():
+    """A pre-JSON freeform goals string surfaces as {'other': ...} — back-compat."""
+    conn = _conn()
+    conn.execute("INSERT INTO goals (id, text) VALUES (1, ?)", ("Run a sub-20 5k by fall",))
+    conn.commit()
+    assert db.get_goals(conn) == {"other": "Run a sub-20 5k by fall"}, db.get_goals(conn)
+
+
+def test_settings_roundtrip():
+    """Generic key/value settings round-trip; missing keys return the default."""
+    conn = _conn()
+    assert db.get_setting(conn, "system_prompt", "fallback") == "fallback"
+    db.set_setting(conn, "system_prompt", "be terse")
+    assert db.get_setting(conn, "system_prompt") == "be terse"
+    db.set_setting(conn, "system_prompt", "be kind")  # UPSERT overwrites
+    assert db.get_setting(conn, "system_prompt") == "be kind"
+
+
+def test_sync_due():
+    """Auto-resync fires once after the daily target, not again the same day, off when unset."""
+    after = datetime(2026, 6, 16, 8, 0)   # 08:00, target 07:00
+    before = datetime(2026, 6, 16, 6, 0)  # 06:00, before target
+    assert db.sync_due(after, "07:00", "") is True               # due, never synced
+    assert db.sync_due(before, "07:00", "") is False             # target not yet passed
+    assert db.sync_due(after, "", "") is False                   # schedule off
+    already = datetime(2026, 6, 16, 7, 30).isoformat()
+    assert db.sync_due(after, "07:00", already) is False         # already synced today
+    yesterday = datetime(2026, 6, 15, 7, 30).isoformat()
+    assert db.sync_due(after, "07:00", yesterday) is True        # last sync was yesterday
+
+
 if __name__ == "__main__":
     test_knn_roundtrip()
     test_metrics_summary()
     test_chunk()
     test_extract_text_markdown()
     test_chat_history()
+    test_goals_roundtrip()
+    test_goals_legacy()
+    test_settings_roundtrip()
+    test_sync_due()
     print("OK")
